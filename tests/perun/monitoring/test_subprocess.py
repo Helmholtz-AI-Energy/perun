@@ -2,14 +2,14 @@
 
 import logging
 
-from perun.monitoring.subprocess import _warnOnSlowRead
+from perun.monitoring.subprocess import _warn_on_slow_read
 
 
 def test_warn_on_slow_read_emits_warning(caplog):
     # A read slower than the sampling period should trigger a warning that
     # points the user towards sensor/backend filtering.
     with caplog.at_level(logging.WARNING, logger="perun.monitoring.subprocess"):
-        warned = _warnOnSlowRead(delta=2.0, sampling_period=1.0, warned=False)
+        warned = _warn_on_slow_read(delta=2.0, sampling_period=1.0, warned=False)
 
     assert warned is True
     assert len(caplog.records) == 1
@@ -22,7 +22,7 @@ def test_warn_on_slow_read_emits_warning(caplog):
 def test_warn_on_slow_read_no_warning_when_fast(caplog):
     # A read faster than the sampling period should not warn.
     with caplog.at_level(logging.WARNING, logger="perun.monitoring.subprocess"):
-        warned = _warnOnSlowRead(delta=0.1, sampling_period=1.0, warned=False)
+        warned = _warn_on_slow_read(delta=0.1, sampling_period=1.0, warned=False)
 
     assert warned is False
     assert len(caplog.records) == 0
@@ -31,7 +31,7 @@ def test_warn_on_slow_read_no_warning_when_fast(caplog):
 def test_warn_on_slow_read_only_warns_once(caplog):
     # Once warned, subsequent slow reads must not repeat the warning.
     with caplog.at_level(logging.WARNING, logger="perun.monitoring.subprocess"):
-        warned = _warnOnSlowRead(delta=2.0, sampling_period=1.0, warned=True)
+        warned = _warn_on_slow_read(delta=2.0, sampling_period=1.0, warned=True)
 
     assert warned is True
     assert len(caplog.records) == 0

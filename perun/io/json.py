@@ -6,12 +6,12 @@ from perun.data_model.data import DataNode
 from perun.io.util import NumpyEncoder
 
 
-def exportJson(dataNode: DataNode) -> str:
+def export_json(data_node: DataNode) -> str:
     """Export DataNode to json.
 
     Parameters
     ----------
-    dataNode : DataNode
+    data_node : DataNode
         DataNode to export.
 
     Returns
@@ -19,16 +19,16 @@ def exportJson(dataNode: DataNode) -> str:
     str
         Json string of data node.
     """
-    dataDict = dataNode.toDict(True)
-    return json.dumps(dataDict, cls=NumpyEncoder)
+    data_dict = data_node.to_dict(True)
+    return json.dumps(data_dict, cls=NumpyEncoder)
 
 
-def importJson(jsonString: str) -> DataNode:
+def import_json(json_string: str) -> DataNode:
     """Create DataNode from JSON string.
 
     Parameters
     ----------
-    jsonString : str
+    json_string : str
         Json string of a data node.
 
     Returns
@@ -36,4 +36,4 @@ def importJson(jsonString: str) -> DataNode:
     DataNode
         Imported DataNode.
     """
-    return DataNode.fromDict(json.loads(jsonString))
+    return DataNode.from_dict(json.loads(json_string))

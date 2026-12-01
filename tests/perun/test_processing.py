@@ -15,16 +15,16 @@ from perun.data_model.data import (
 from perun.data_model.measurement_type import Magnitude, MetricMetaData, Unit
 from perun.data_model.sensor import DeviceType
 from perun.processing import (
-    getInterpolatedValues,
-    processDataNode,
-    processEnergyData,
-    processIOData,
-    processSensorData,
+    get_interpolated_values,
+    process_data_node,
+    process_energy_data,
+    process_io_data,
+    process_sensor_data,
 )
 
 
 def test_stats_fromdict_roundtrip_preserves_sum():
-    # Regression: Stats.fromDict used to map "min" onto the "sum" field, losing
+    # Regression: Stats.from_dict used to map "min" onto the "sum" field, losing
     # the real sum on any dict-based round-trip (json / pickle).
     from perun.data_model.data import AggregateType
 
@@ -36,7 +36,7 @@ def test_stats_fromdict_roundtrip_preserves_sum():
         np.float32(1000),
         np.float32(-1),
     )
-    stats = Stats.fromMetrics(
+    stats = Stats.from_metrics(
         [
             Metric(MetricType.ENERGY, np.float32(10.0), md, agg=AggregateType.SUM),
             Metric(MetricType.ENERGY, np.float32(20.0), md, agg=AggregateType.SUM),
@@ -47,7 +47,7 @@ def test_stats_fromdict_roundtrip_preserves_sum():
     assert float(stats.min) == pytest.approx(10.0)
     assert float(stats.max) == pytest.approx(30.0)
 
-    restored = Stats.fromDict(asdict(stats))
+    restored = Stats.from_dict(asdict(stats))
     assert float(restored.sum) == pytest.approx(float(stats.sum))
     assert float(restored.mean) == pytest.approx(float(stats.mean))
     assert float(restored.std) == pytest.approx(float(stats.std))
@@ -57,7 +57,7 @@ def test_stats_fromdict_roundtrip_preserves_sum():
     assert float(restored.sum) != float(restored.min)
 
 
-def test_processEnergyData():
+def test_process_energy_data():
     raw_data = RawData(
         timesteps=np.array([0, 1, 2, 3, 4], dtype=np.float32),
         values=np.array([0, 10, 20, 30, 40], dtype=np.float32),
@@ -78,13 +78,13 @@ def test_processEnergyData():
             np.int32(-1),
         ),
     )
-    energy, power = processEnergyData(raw_data)
+    energy, power = process_energy_data(raw_data)
     assert energy == pytest.approx(40.0)
     assert power == pytest.approx(10.0)
 
 
-def test_processEnergyData_rejects_unsupported_unit():
-    # processEnergyData only supports JOULE and WATT sensors; anything else
+def test_process_energy_data_rejects_unsupported_unit():
+    # process_energy_data only supports JOULE and WATT sensors; anything else
     # should raise a clear error instead of failing with UnboundLocalError.
     raw_data = RawData(
         timesteps=np.array([0, 1, 2], dtype=np.float32),
@@ -107,10 +107,10 @@ def test_processEnergyData_rejects_unsupported_unit():
         ),
     )
     with pytest.raises(ValueError):
-        processEnergyData(raw_data)
+        process_energy_data(raw_data)
 
 
-def test_processSensorData():
+def test_process_sensor_data():
     raw_data = RawData(
         timesteps=np.array([0, 1, 2, 3, 4], dtype=np.float32),
         values=np.array([0, 10, 20, 30, 40], dtype=np.float32),
@@ -135,9 +135,9 @@ def test_processSensorData():
         id="test_node",
         type=NodeType.SENSOR,
         raw_data=raw_data,
-        deviceType=DeviceType.CPU,
+        device_type=DeviceType.CPU,
     )
-    processed_data = processSensorData(sensor_data)
+    processed_data = process_sensor_data(sensor_data)
     assert MetricType.ENERGY in processed_data.metrics
     assert MetricType.POWER in processed_data.metrics
     assert sensor_data.metrics[MetricType.ENERGY].value == pytest.approx(40.0)
@@ -168,31 +168,31 @@ def _io_raw_data(values):
     )
 
 
-def test_processIOData_constant_rate():
+def test_process_io_data_constant_rate():
     # Cumulative counter growing by 100 bytes every second -> 100 B/s bandwidth
     # and 400 bytes transferred over the 4 second window.
     raw_data = _io_raw_data([0, 100, 200, 300, 400])
-    total_bytes, avg_bandwidth = processIOData(raw_data)
+    total_bytes, avg_bandwidth = process_io_data(raw_data)
     assert avg_bandwidth == pytest.approx(100.0)
     assert total_bytes == pytest.approx(400.0)
 
 
-def test_processIOData_variable_rate():
+def test_process_io_data_variable_rate():
     # Non-uniform increments still yield the mean bandwidth.
     raw_data = _io_raw_data([0, 50, 250, 300])
-    total_bytes, avg_bandwidth = processIOData(raw_data)
+    total_bytes, avg_bandwidth = process_io_data(raw_data)
     # increments: 50, 200, 50 -> per-second bandwidth [50, 50, 200, 50]
     # (the first value is duplicated), mean = 87.5 B/s
     assert avg_bandwidth == pytest.approx(87.5)
     assert total_bytes == pytest.approx(300.0)
 
 
-def test_processIOData_stores_counter_as_alt_values():
-    # Like processEnergyData, processIOData should keep the original cumulative
+def test_process_io_data_stores_counter_as_alt_values():
+    # Like process_energy_data, process_io_data should keep the original cumulative
     # counter in alt_values and expose the bandwidth series as the main values.
     counter = [0, 100, 200, 300, 400]
     raw_data = _io_raw_data(counter)
-    processIOData(raw_data)
+    process_io_data(raw_data)
 
     # Original cumulative counter preserved in alt_values (in bytes).
     assert raw_data.alt_values is not None
@@ -205,12 +205,12 @@ def test_processIOData_stores_counter_as_alt_values():
     assert list(raw_data.values) == pytest.approx([100.0, 100.0, 100.0, 100.0, 100.0])
 
 
-def test_processIOData_idempotent_on_bandwidth_series():
+def test_process_io_data_idempotent_on_bandwidth_series():
     # A second call on an already-processed sensor (unit BYTES_PER_SECOND) must
     # not blow up and should return consistent results.
     raw_data = _io_raw_data([0, 100, 200, 300, 400])
-    processIOData(raw_data)
-    total_bytes, avg_bandwidth = processIOData(raw_data)
+    process_io_data(raw_data)
+    total_bytes, avg_bandwidth = process_io_data(raw_data)
     assert avg_bandwidth == pytest.approx(100.0)
     assert total_bytes == pytest.approx(400.0)
 
@@ -224,15 +224,15 @@ def test_processIOData_idempotent_on_bandwidth_series():
         (DeviceType.DISK, "DISK_WRITE_BYTES_sda", MetricType.DISK_WRITE),
     ],
 )
-def test_processSensorData_io_bandwidth(device_type, sensor_id, expected_metric):
+def test_process_sensor_data_io_bandwidth(device_type, sensor_id, expected_metric):
     raw_data = _io_raw_data([0, 100, 200, 300, 400])
     sensor_data = DataNode(
         id=sensor_id,
         type=NodeType.SENSOR,
         raw_data=raw_data,
-        deviceType=device_type,
+        device_type=device_type,
     )
-    processed = processSensorData(sensor_data)
+    processed = process_sensor_data(sensor_data)
 
     assert expected_metric in processed.metrics
     metric = processed.metrics[expected_metric]
@@ -241,7 +241,7 @@ def test_processSensorData_io_bandwidth(device_type, sensor_id, expected_metric)
     assert float(metric.value) == pytest.approx(100.0)
 
 
-def test_processDataNode():
+def test_process_data_node():
     raw_data = RawData(
         timesteps=np.array([0, 1, 2, 3, 4], dtype=np.float32),
         values=np.array([0, 10, 20, 30, 40], dtype=np.float32),
@@ -266,7 +266,7 @@ def test_processDataNode():
         id="sensor_node",
         type=NodeType.SENSOR,
         raw_data=raw_data,
-        deviceType=DeviceType.CPU,
+        device_type=DeviceType.CPU,
     )
     devcie_data = DataNode(
         id="app_node", type=NodeType.DEVICE_GROUP, nodes={"sensor": sensor_data}
@@ -277,7 +277,7 @@ def test_processDataNode():
     config.set("post-processing", "pue", "1.5")
     config.set("post-processing", "emissions_factor", "0.5")
     config.set("post-processing", "price_factor", "0.1")
-    processed_data = processDataNode(devcie_data, config, force_process=True)
+    processed_data = process_data_node(devcie_data, config, force_process=True)
     print(processed_data.metrics)
     assert MetricType.ENERGY in processed_data.metrics
     assert MetricType.POWER in processed_data.metrics
@@ -311,7 +311,7 @@ def _energy_sensor(node_id: str) -> DataNode:
         id=node_id,
         type=NodeType.SENSOR,
         raw_data=raw_data,
-        deviceType=DeviceType.CPU,
+        device_type=DeviceType.CPU,
     )
 
 
@@ -326,9 +326,9 @@ def _post_processing_config() -> ConfigParser:
 
 
 @pytest.mark.parametrize(
-    "deviceType", [DeviceType.SYSIO, DeviceType.SOCKET, DeviceType.OTHER]
+    "device_type", [DeviceType.SYSIO, DeviceType.SOCKET, DeviceType.OTHER]
 )
-def test_processDataNode_skips_socket_level_device_types(deviceType):
+def test_process_data_node_skips_socket_level_device_types(device_type):
     # Group nodes describing socket-level power (SYSIO/SOCKET/OTHER) must not
     # have their child metrics aggregated up, to avoid double counting them
     # against node totals that already include CPU/RAM sensors.
@@ -336,32 +336,32 @@ def test_processDataNode_skips_socket_level_device_types(deviceType):
         id="group_node",
         type=NodeType.DEVICE_GROUP,
         nodes={"sensor": _energy_sensor("sensor_node")},
-        deviceType=deviceType,
+        device_type=device_type,
     )
-    processed = processDataNode(group, _post_processing_config(), force_process=True)
+    processed = process_data_node(group, _post_processing_config(), force_process=True)
     assert MetricType.ENERGY not in processed.metrics
     assert MetricType.POWER not in processed.metrics
     # The child sensor itself is still processed.
     assert MetricType.ENERGY in processed.nodes["sensor"].metrics
 
 
-def test_processDataNode_aggregates_regular_device_types():
+def test_process_data_node_aggregates_regular_device_types():
     # Sanity check contrast: a CPU device group DOES aggregate its children.
     group = DataNode(
         id="group_node",
         type=NodeType.DEVICE_GROUP,
         nodes={"sensor": _energy_sensor("sensor_node")},
-        deviceType=DeviceType.CPU,
+        device_type=DeviceType.CPU,
     )
-    processed = processDataNode(group, _post_processing_config(), force_process=True)
+    processed = process_data_node(group, _post_processing_config(), force_process=True)
     assert processed.metrics[MetricType.ENERGY].value == pytest.approx(40.0)
     assert processed.metrics[MetricType.POWER].value == pytest.approx(10.0)
 
 
-def test_getInterpolatedValues():
+def test_get_interpolated_values():
     t = np.array([0, 1, 2, 3, 4], dtype=np.float32)
     x = np.array([0, 10, 20, 30, 40], dtype=np.float32)
     start, end = np.float32(1), np.float32(3.5)
-    new_t, new_x = getInterpolatedValues(t, x, start, end)
+    new_t, new_x = get_interpolated_values(t, x, start, end)
     assert np.array_equal(new_t, np.array([1, 1, 2, 3, 3.5], dtype=np.float32))
     assert np.array_equal(new_x, np.array([10, 10, 20, 30, 35], dtype=np.float32))

@@ -25,13 +25,13 @@ class PSUTILBackend(Backend):
         psutil.disk_io_counters.cache_clear()  # ty: ignore[missing-attribute]
         psutil.net_io_counters.cache_clear()  # ty: ignore[missing-attribute]
         self._metadata = {"source": f"psutil {psutil.__version__}"}
-        self._sensors = self._findSensors()
+        self._sensors = self._find_sensors()
 
     def close(self) -> None:
         """Close backend."""
         pass
 
-    def _findSensors(self) -> dict[str, tuple]:
+    def _find_sensors(self) -> dict[str, tuple]:
         """Return list of visible devices.
 
         Returns
@@ -77,7 +77,7 @@ class PSUTILBackend(Backend):
                 sensors[f"CPU_FREQ_{cpu_id}"] = (self.id, DeviceType.CPU, Unit.HZ)
         return sensors
 
-    def availableSensors(self) -> dict[str, tuple]:
+    def available_sensors(self) -> dict[str, tuple]:
         """Return a dictionary with all available sensors.
 
         Returns
@@ -87,7 +87,7 @@ class PSUTILBackend(Backend):
         """
         return self._sensors
 
-    def _getCallback(self, device: str) -> Callable[[], Number]:
+    def _get_callback(self, device: str) -> Callable[[], Number]:
         """Return measuring function for each device."""
         if device == "RAM_USAGE":
 
@@ -95,10 +95,10 @@ class PSUTILBackend(Backend):
                 return np.uint64(psutil.virtual_memory().used)
 
         elif device.startswith("CPU_USAGE_"):
-            cpuId = int(device.split("_")[-1])
+            cpu_id = int(device.split("_")[-1])
 
             def func() -> Number:
-                return np.float32(psutil.cpu_percent(percpu=True)[cpuId])
+                return np.float32(psutil.cpu_percent(percpu=True)[cpu_id])
 
         elif device.startswith("DISK_READ_BYTES_"):
             disk_id = device.split("_")[-1]
@@ -137,22 +137,22 @@ class PSUTILBackend(Backend):
                 )
 
         elif device.startswith("CPU_FREQ_"):
-            cpuId = int(device.split("_")[-1])
+            cpu_id = int(device.split("_")[-1])
 
             def func() -> Number:
-                return np.float32(psutil.cpu_freq(percpu=True)[cpuId].current)
+                return np.float32(psutil.cpu_freq(percpu=True)[cpu_id].current)
 
         else:
             raise ValueError("Invalid device name")
 
         return func
 
-    def getSensors(self, deviceList: set[str]) -> list[Sensor]:
+    def get_sensors(self, device_list: set[str]) -> list[Sensor]:
         """Return desired device objects.
 
         Parameters
         ----------
-        deviceList : Set[str]
+        device_list : Set[str]
             Ids of the wanted devices.
 
         Returns
@@ -161,12 +161,12 @@ class PSUTILBackend(Backend):
             Sensor objects for the wanted devices.
         """
         devices = []
-        for deviceName in deviceList:
-            if deviceName == "RAM_USAGE":
+        for device_name in device_list:
+            if device_name == "RAM_USAGE":
                 mem = psutil.virtual_memory()
                 devices.append(
                     Sensor(
-                        deviceName,
+                        device_name,
                         DeviceType.RAM,
                         {
                             "total": str(mem.total),
@@ -181,13 +181,13 @@ class PSUTILBackend(Backend):
                             np.uint64(np.iinfo("uint64").max),
                             np.uint64(np.iinfo("uint64").max),
                         ),
-                        self._getCallback(deviceName),
+                        self._get_callback(device_name),
                     )
                 )
-            elif "CPU_USAGE" in deviceName:
+            elif "CPU_USAGE" in device_name:
                 devices.append(
                     Sensor(
-                        deviceName,
+                        device_name,
                         DeviceType.CPU,
                         {**self._metadata},
                         MetricMetaData(
@@ -198,14 +198,14 @@ class PSUTILBackend(Backend):
                             np.float32(100.0),
                             np.float32(-1),
                         ),
-                        self._getCallback(deviceName),
+                        self._get_callback(device_name),
                     )
                 )
-            elif "BYTES" in deviceName:
+            elif "BYTES" in device_name:
                 devices.append(
                     Sensor(
-                        deviceName,
-                        DeviceType.DISK if "DISK" in deviceName else DeviceType.NET,
+                        device_name,
+                        DeviceType.DISK if "DISK" in device_name else DeviceType.NET,
                         {**self._metadata},
                         MetricMetaData(
                             Unit.BYTE,
@@ -215,14 +215,14 @@ class PSUTILBackend(Backend):
                             np.uint64(np.iinfo("uint64").max),
                             np.uint64(np.iinfo("uint64").max),
                         ),
-                        self._getCallback(deviceName),
+                        self._get_callback(device_name),
                     )
                 )
-            elif "CPU_FREQ" in deviceName:
-                id = int(deviceName.split("_")[-1])
+            elif "CPU_FREQ" in device_name:
+                id = int(device_name.split("_")[-1])
                 devices.append(
                     Sensor(
-                        deviceName,
+                        device_name,
                         DeviceType.CPU,
                         {**self._metadata},
                         MetricMetaData(
@@ -233,7 +233,7 @@ class PSUTILBackend(Backend):
                             np.float32(psutil.cpu_freq(percpu=True)[id].max),
                             np.float32(0),
                         ),
-                        self._getCallback(deviceName),
+                        self._get_callback(device_name),
                     )
                 )
         return devices

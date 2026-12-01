@@ -183,7 +183,7 @@ def test_sanitize_config_invalid_log_level():
 def test_local_config_is_loaded(tmp_path, monkeypatch):
     """Regression test: a project-local ``.perun.ini`` must be read at import time.
 
-    Previously the module-level loader mistakenly checked ``globalConfigPath``
+    Previously the module-level loader mistakenly checked ``global_config_path``
     twice, so ``./.perun.ini`` in the current working directory was silently
     ignored.
     """

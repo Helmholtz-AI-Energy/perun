@@ -15,7 +15,7 @@ from perun.io.text_report import (
     _parse_metric_list,
     _parse_stats_list,
 )
-from perun.io.util import NumpyEncoder, getTFactorMag, raw_metric_stats
+from perun.io.util import NumpyEncoder, get_t_factor_mag, raw_metric_stats
 from perun.processing import Number
 
 log = logging.getLogger(__name__)
@@ -28,17 +28,17 @@ def _bench_unit_factor(
     if metric_md.unit.name in bench_units:
         mag = bench_units[metric_md.unit.name]
         return mag.value / metric_md.mag.value, mag
-    return getTFactorMag(ref_value, metric_md)
+    return get_t_factor_mag(ref_value, metric_md)
 
 
-def exportBench(dataNode: DataNode, mr_id: str) -> str:
+def export_bench(data_node: DataNode, mr_id: str) -> str:
     """Export data node to json format based on the github continuous benchmark action.
 
     https://github.com/benchmark-action/github-action-benchmark
 
     Parameters
     ----------
-    dataNode : DataNode
+    data_node : DataNode
         Data Node.
     mr_id : str
         MULTI_RUN node to get data from.
@@ -48,50 +48,52 @@ def exportBench(dataNode: DataNode, mr_id: str) -> str:
     str
         Json string with benchmark data.
     """
-    metricDict = []
-    mrNode = dataNode.nodes[mr_id]
+    metric_dict = []
+    mr_node = data_node.nodes[mr_id]
 
     # Metric/stat/grouping selection is shared with the text report and parsed
     # leniently so a typo or missing option never breaks report generation.
-    scriptMetrics = _parse_metric_list(
-        mrNode.metadata.get("benchmarking.metrics"), DEFAULT_TABLE_METRICS
+    script_metrics = _parse_metric_list(
+        mr_node.metadata.get("benchmarking.metrics"), DEFAULT_TABLE_METRICS
     )
-    metric_stats = _parse_stats_list(mrNode.metadata.get("benchmarking.metric_stats"))
-    group_by = _parse_group_by(mrNode.metadata.get("benchmarking.group_by"))
+    metric_stats = _parse_stats_list(mr_node.metadata.get("benchmarking.metric_stats"))
+    group_by = _parse_group_by(mr_node.metadata.get("benchmarking.group_by"))
 
     bench_units: dict[str, Magnitude] = {
-        "JOULE": Magnitude.fromSymbol(mrNode.metadata["benchmarking.units.joule"]),
-        "SECOND": Magnitude.fromSymbol(mrNode.metadata["benchmarking.units.second"]),
-        "WATT": Magnitude.fromSymbol(mrNode.metadata["benchmarking.units.watt"]),
-        "PERCENT": Magnitude.fromSymbol(mrNode.metadata["benchmarking.units.percent"]),
-        "BYTE": Magnitude.fromSymbol(mrNode.metadata["benchmarking.units.byte"]),
+        "JOULE": Magnitude.from_symbol(mr_node.metadata["benchmarking.units.joule"]),
+        "SECOND": Magnitude.from_symbol(mr_node.metadata["benchmarking.units.second"]),
+        "WATT": Magnitude.from_symbol(mr_node.metadata["benchmarking.units.watt"]),
+        "PERCENT": Magnitude.from_symbol(
+            mr_node.metadata["benchmarking.units.percent"]
+        ),
+        "BYTE": Magnitude.from_symbol(mr_node.metadata["benchmarking.units.byte"]),
     }
 
     log.debug(pp.pformat(bench_units))
 
-    for metricType, metric in mrNode.metrics.items():
-        if metricType in scriptMetrics:
+    for metric_type, metric in mr_node.metrics.items():
+        if metric_type in script_metrics:
             metric_md: MetricMetaData = metric.metric_md
             if metric_md.unit.name in bench_units:
                 mag = bench_units[metric_md.unit.name]
                 old_mag = metric_md.mag
                 tfactor = mag.value / old_mag.value
             else:
-                tfactor, mag = getTFactorMag(metric.value, metric_md)
+                tfactor, mag = get_t_factor_mag(metric.value, metric_md)
 
             if isinstance(metric, Stats):
-                metricDict.append(
+                metric_dict.append(
                     {
-                        "name": f"{dataNode.id}_{mrNode.id} - {metricType.name}",
+                        "name": f"{data_node.id}_{mr_node.id} - {metric_type.name}",
                         "unit": f"{mag.symbol}{metric_md.unit.symbol}",
                         "value": metric.mean / tfactor,
                         "range": metric.std / tfactor,
                     }
                 )
             else:
-                metricDict.append(
+                metric_dict.append(
                     {
-                        "name": f"{dataNode.id}_{mrNode.id} - {metricType.name}",
+                        "name": f"{data_node.id}_{mr_node.id} - {metric_type.name}",
                         "unit": f"{mag.symbol}{metric_md.unit.symbol}",
                         "value": metric.value / tfactor,
                     }
@@ -101,36 +103,36 @@ def exportBench(dataNode: DataNode, mr_id: str) -> str:
     # time-series. Emitted as additional benchmark entries so downstream tooling
     # can track them individually.
     if group_by == "device" and metric_stats != ["avg"]:
-        _appendDeviceStats(
-            metricDict, dataNode, mrNode, scriptMetrics, metric_stats, bench_units
+        _append_device_stats(
+            metric_dict, data_node, mr_node, script_metrics, metric_stats, bench_units
         )
 
     region_data: dict[str, dict[str, tuple[list[int | float], MetricMetaData]]] = {}
-    if len(mrNode.nodes) > 1:
+    if len(mr_node.nodes) > 1:
         log.info(
             "When generating benchmarks for regions, it is preferable to if each function only runs a single time."
         )
 
-    regionMetrics = _parse_metric_list(
-        mrNode.metadata.get("benchmarking.region_metrics"), DEFAULT_REGION_METRICS
+    region_metrics = _parse_metric_list(
+        mr_node.metadata.get("benchmarking.region_metrics"), DEFAULT_REGION_METRICS
     )
 
-    for runNode in mrNode.nodes.values():
-        if runNode.regions:
-            for region_name, region in runNode.regions.items():
+    for run_node in mr_node.nodes.values():
+        if run_node.regions:
+            for region_name, region in run_node.regions.items():
                 if region_name not in region_data:
                     region_data[region_name] = {
-                        metricType.name: (
+                        metric_type.name: (
                             [stats.mean],
                             stats.metric_md,
                         )
-                        for metricType, stats in region.metrics.items()
-                        if metricType in regionMetrics
+                        for metric_type, stats in region.metrics.items()
+                        if metric_type in region_metrics
                     }
                 else:
-                    for metricType, stats in region.metrics.items():
-                        if metricType in regionMetrics:
-                            region_data[region_name][metricType.name][0].append(
+                    for metric_type, stats in region.metrics.items():
+                        if metric_type in region_metrics:
+                            region_data[region_name][metric_type.name][0].append(
                                 stats.mean
                             )
 
@@ -146,8 +148,8 @@ def exportBench(dataNode: DataNode, mr_id: str) -> str:
                     old_mag = metadata.mag
                     tfactor = mag.value / old_mag.value
                 else:
-                    tfactor, mag = getTFactorMag(mean, metadata)
-                metricDict.append(
+                    tfactor, mag = get_t_factor_mag(mean, metadata)
+                metric_dict.append(
                     {
                         "name": f"{region_name}_{mr_id} - {metric_name}",
                         "unit": f"{mag.symbol}{metadata.unit.symbol}",
@@ -162,9 +164,9 @@ def exportBench(dataNode: DataNode, mr_id: str) -> str:
                     old_mag = metadata.mag
                     tfactor = mag.value / old_mag.value
                 else:
-                    tfactor, mag = getTFactorMag(value, metadata)
+                    tfactor, mag = get_t_factor_mag(value, metadata)
 
-                metricDict.append(
+                metric_dict.append(
                     {
                         "name": f"{region_name}_{mr_id} - {metric_name}",
                         "unit": f"{mag.symbol}{metadata.unit.symbol}",
@@ -172,16 +174,16 @@ def exportBench(dataNode: DataNode, mr_id: str) -> str:
                     }
                 )
 
-    log.debug(pp.pformat(metricDict))
+    log.debug(pp.pformat(metric_dict))
 
-    return json.dumps(metricDict, indent=4, cls=NumpyEncoder)
+    return json.dumps(metric_dict, indent=4, cls=NumpyEncoder)
 
 
-def _appendDeviceStats(
-    metricDict: list,
-    dataNode: DataNode,
-    mrNode: DataNode,
-    scriptMetrics: list[MetricType],
+def _append_device_stats(
+    metric_dict: list,
+    data_node: DataNode,
+    mr_node: DataNode,
+    script_metrics: list[MetricType],
     metric_stats: list[str],
     bench_units: dict[str, Magnitude],
 ) -> None:
@@ -196,22 +198,22 @@ def _appendDeviceStats(
     want_max = "max" in metric_stats
     want_avg = "avg" in metric_stats
 
-    for runNode in mrNode.nodes.values():
-        for hostNode in runNode.nodes.values():
-            for deviceGroup in hostNode.nodes.values():
-                for metricType in scriptMetrics:
-                    raw_stats = raw_metric_stats(deviceGroup, metricType)
+    for run_node in mr_node.nodes.values():
+        for host_node in run_node.nodes.values():
+            for device_group in host_node.nodes.values():
+                for metric_type in script_metrics:
+                    raw_stats = raw_metric_stats(device_group, metric_type)
                     if raw_stats is None:
                         continue
                     r_min, r_mean, r_max, r_md = raw_stats
                     tfactor, mag = _bench_unit_factor(r_md, bench_units, r_mean)
                     unit_str = f"{mag.symbol}{r_md.unit.symbol}"
                     prefix = (
-                        f"{dataNode.id}_{mrNode.id} - "
-                        f"{hostNode.id}/{deviceGroup.id} {metricType.name}"
+                        f"{data_node.id}_{mr_node.id} - "
+                        f"{host_node.id}/{device_group.id} {metric_type.name}"
                     )
                     if want_avg:
-                        metricDict.append(
+                        metric_dict.append(
                             {
                                 "name": f"{prefix} (avg)",
                                 "unit": unit_str,
@@ -219,7 +221,7 @@ def _appendDeviceStats(
                             }
                         )
                     if want_min:
-                        metricDict.append(
+                        metric_dict.append(
                             {
                                 "name": f"{prefix} (min)",
                                 "unit": unit_str,
@@ -227,7 +229,7 @@ def _appendDeviceStats(
                             }
                         )
                     if want_max:
-                        metricDict.append(
+                        metric_dict.append(
                             {
                                 "name": f"{prefix} (max)",
                                 "unit": unit_str,

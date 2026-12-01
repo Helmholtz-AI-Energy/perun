@@ -373,12 +373,12 @@ def sensors(args: argparse.Namespace) -> None:
     if arg_by_rank:
         log.debug("Printing sensors by rank.")
         g_available_sensors = perun.g_available_sensors
-        if perun.comm.Get_rank() == 0:
+        if perun.comm.get_rank() == 0:
             print(sensors_table(g_available_sensors))
     elif arg_active:
         log.debug("Printing active sensors by rank.")
         g_assigned_sensors = perun.g_assigned_sensors
-        if perun.comm.Get_rank() == 0:
+        if perun.comm.get_rank() == 0:
             print(sensors_table(g_assigned_sensors))
     else:
         log.debug("Printing all available sensors.")
@@ -386,7 +386,7 @@ def sensors(args: argparse.Namespace) -> None:
         available_sensors: dict[str, tuple] = {}
         for _, sensors in enumerate(g_available_sensors):
             available_sensors.update(sensors)
-        if perun.comm.Get_rank() == 0:
+        if perun.comm.get_rank() == 0:
             print(sensors_table([available_sensors], by_rank=False))
 
 
@@ -400,16 +400,16 @@ def metadata(args: argparse.Namespace) -> None:
     """
     perun = Perun(config)
 
-    hostMD = perun.l_host_metadata
-    hostMD["backends"] = perun.l_backend_metadata
-    allHostsMD = perun.comm.gather(hostMD, root=0)
+    host_md = perun.l_host_metadata
+    host_md["backends"] = perun.l_backend_metadata
+    all_hosts_md = perun.comm.gather(host_md, root=0)
 
-    if perun.comm.Get_rank() == 0 and allHostsMD:
-        metadataDict = {}
-        for host, assignedRanks in perun.host_rank.items():
-            metadataDict[host] = allHostsMD[assignedRanks[0]]
+    if perun.comm.get_rank() == 0 and all_hosts_md:
+        metadata_dict = {}
+        for host, assigned_ranks in perun.host_rank.items():
+            metadata_dict[host] = all_hosts_md[assigned_ranks[0]]
 
-        json.dump(metadataDict, sys.stdout, indent=4)
+        json.dump(metadata_dict, sys.stdout, indent=4)
 
 
 def export(args: argparse.Namespace) -> None:
@@ -428,14 +428,14 @@ def export(args: argparse.Namespace) -> None:
     perun = Perun(config)
 
     out_path = in_file.parent
-    inputFormat = IOFormat.fromSuffix(in_file.suffix)
+    input_format = IOFormat.from_suffix(in_file.suffix)
     out_format = IOFormat(args.format)
 
-    dataNode = perun.import_from(in_file, inputFormat)
+    data_node = perun.import_from(in_file, input_format)
     if args.run_id:
-        perun.export_to(out_path, dataNode, out_format, args.run_id)
+        perun.export_to(out_path, data_node, out_format, args.run_id)
     else:
-        perun.export_to(out_path, dataNode, out_format)
+        perun.export_to(out_path, data_node, out_format)
 
 
 def monitor(args: argparse.Namespace) -> None:
@@ -451,23 +451,23 @@ def monitor(args: argparse.Namespace) -> None:
     """
     cmd: str = args.cmd
     log.debug(f"Cmd: {cmd}")
-    argIndex = sys.argv.index(args.cmd)
-    sys.argv = sys.argv[argIndex:]
+    arg_index = sys.argv.index(args.cmd)
+    sys.argv = sys.argv[arg_index:]
     cmd_args: list[str] = sys.argv.copy()
     log.debug(f"Cmd args: {cmd_args}")
     if not args.binary:
-        scriptPath = Path(cmd)
+        script_path = Path(cmd)
         try:
-            assert scriptPath.exists()
-            assert scriptPath.is_file()
-            assert scriptPath.suffix == ".py"
+            assert script_path.exists()
+            assert script_path.is_file()
+            assert script_path.suffix == ".py"
         except AssertionError:
             log.error(
-                f"Invalid script path. File {scriptPath} does not exist or is not a python script."
+                f"Invalid script path. File {script_path} does not exist or is not a python script."
             )
 
-        sys.path.insert(0, str(scriptPath.parent.absolute()))
-        app = Application(scriptPath, config, args=tuple(sys.argv[1:]))
+        sys.path.insert(0, str(script_path.parent.absolute()))
+        app = Application(script_path, config, args=tuple(sys.argv[1:]))
     else:
         app = Application(cmd, config, is_binary=True, args=tuple(sys.argv[1:]))
 

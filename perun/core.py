@@ -21,19 +21,19 @@ from perun.backend import (
     available_backends,
 )
 from perun.comm import Comm
-from perun.coordination import assignSensors, getHostRankDict
+from perun.coordination import assign_sensors, get_host_rank_dict
 from perun.data_model.data import DataNode, NodeType
 from perun.data_model.measurement_type import Number
-from perun.io.io import IOFormat, exportTo, importFrom
+from perun.io.io import IOFormat, export_to, import_from
 from perun.monitoring.application import Application
 from perun.monitoring.monitor import MonitorStatus, PerunMonitor
-from perun.processing import processDataNode
+from perun.processing import process_data_node
 from perun.util import (
     MissingDependencyError,
     Singleton,
     filter_sensors,
-    getRunId,
-    increaseIdCounter,
+    get_run_id,
+    increase_id_counter,
 )
 from perun.version import __version__
 
@@ -74,9 +74,9 @@ class Perun(metaclass=Singleton):
 
     def __del__(self) -> None:
         """Perun object destructor."""
-        log.info(f"Rank {self.comm.Get_rank()}: __del__ perun")
+        log.info(f"Rank {self.comm.get_rank()}: __del__ perun")
         self._close_backends()
-        log.info(f"Rank {self.comm.Get_rank()}: Exit")
+        log.info(f"Rank {self.comm.get_rank()}: Exit")
 
     @property
     def comm(self) -> Comm:
@@ -156,7 +156,7 @@ class Perun(metaclass=Singleton):
             Dictionary with key (hostname) and values (list of ranks in host).
         """
         if not self._host_rank:
-            self._host_rank = getHostRankDict(self.comm, self.hostname)
+            self._host_rank = get_host_rank_dict(self.comm, self.hostname)
 
         return self._host_rank
 
@@ -171,7 +171,7 @@ class Perun(metaclass=Singleton):
         """
         if not self._l_available_sensors:
             for backend in self.backends.values():
-                self._l_available_sensors.update(backend.availableSensors())
+                self._l_available_sensors.update(backend.available_sensors())
         return self._l_available_sensors
 
     @property
@@ -184,7 +184,7 @@ class Perun(metaclass=Singleton):
             Global available sensor.
         """
         if not self._g_available_sensors:
-            log.debug(f"Rank {self.comm.Get_rank()} : Gathering available sensors")
+            log.debug(f"Rank {self.comm.get_rank()} : Gathering available sensors")
             self._g_available_sensors = self.comm.allgather(self.l_available_sensors)
         return self._g_available_sensors
 
@@ -219,9 +219,9 @@ class Perun(metaclass=Singleton):
                 else self.config.get("monitor", "exclude_sensors").split(" ")
             )
 
-            assigned_sensors = assignSensors(self.host_rank, self.g_available_sensors)
+            assigned_sensors = assign_sensors(self.host_rank, self.g_available_sensors)
             log.debug(
-                f"Rank {self.comm.Get_rank()} : Assigned sensors: {pp.pformat(assigned_sensors[self.comm.Get_rank()])}"
+                f"Rank {self.comm.get_rank()} : Assigned sensors: {pp.pformat(assigned_sensors[self.comm.get_rank()])}"
             )
 
             for rank, sensors_in_rank in enumerate(assigned_sensors):
@@ -235,7 +235,7 @@ class Perun(metaclass=Singleton):
                     )
 
             log.debug(
-                f"Rank {self.comm.Get_rank()} : Filtered assigned sensors: {pp.pformat(assigned_sensors[self.comm.Get_rank()])}"
+                f"Rank {self.comm.get_rank()} : Filtered assigned sensors: {pp.pformat(assigned_sensors[self.comm.get_rank()])}"
             )
             self._g_assigned_sensors = assigned_sensors
         return self._g_assigned_sensors
@@ -249,7 +249,7 @@ class Perun(metaclass=Singleton):
         dict[str, tuple[str]]
             Local assigned sensors.
         """
-        return self.g_assigned_sensors[self.comm.Get_rank()]
+        return self.g_assigned_sensors[self.comm.get_rank()]
 
     @property
     def l_host_metadata(self) -> dict[str, Any]:
@@ -261,14 +261,14 @@ class Perun(metaclass=Singleton):
             Metadata dictionary.
         """
         if not self._l_host_metadata:
-            cpuInfo = cpuinfo.get_cpu_info()
+            cpu_info = cpuinfo.get_cpu_info()
 
             self._l_host_metadata = {
                 "perun_version": __version__,
                 "platform": platform.platform(),
                 "hostname": self.hostname,
                 "python": sys.version,
-                "processor": cpuInfo["brand_raw"],
+                "processor": cpu_info["brand_raw"],
                 "core_count": psutil.cpu_count(logical=False),
                 "mpi_version": self.comm.get_mpi_version(),
             }
@@ -303,7 +303,7 @@ class Perun(metaclass=Singleton):
             The ID of the region to mark the event for.
         """
         if self._monitor:
-            self._monitor.local_regions.addEvent(region_id)
+            self._monitor.local_regions.add_event(region_id)
 
     def monitor_application(
         self,
@@ -321,11 +321,11 @@ class Perun(metaclass=Singleton):
         tuple[MonitorStatus, Any]
             Return the output status from the monitoring process, and the last result of the application execution (if any).
         """
-        log.debug(f"Rank {self.comm.Get_rank()} Backends: {pp.pformat(self.backends)}")
+        log.debug(f"Rank {self.comm.get_rank()} Backends: {pp.pformat(self.backends)}")
 
         starttime = datetime.now()
         app_name = app.name
-        multirun_id = getRunId(starttime, self.config.get("output", "run_id"))
+        multirun_id = get_run_id(starttime, self.config.get("output", "run_id"))
 
         # Store relevant info in config.
         self.config.set("output", "app_name", app_name)
@@ -349,7 +349,7 @@ class Perun(metaclass=Singleton):
         last_result = None
 
         if warmup_rounds > 0:
-            log.info(f"Rank {self.comm.Get_rank()} : Started warmup rounds")
+            log.info(f"Rank {self.comm.get_rank()} : Started warmup rounds")
             self.warmup_round = True
             for i in range(self.config.getint("benchmarking", "warmup_rounds")):
                 log.info(f"Warmup run: {i}")
@@ -362,52 +362,52 @@ class Perun(metaclass=Singleton):
                 ):
                     return status, last_result
 
-        log.info(f"Rank {self.comm.Get_rank()}: Monitoring start")
+        log.info(f"Rank {self.comm.get_rank()}: Monitoring start")
         multirun_nodes: dict[str, DataNode] = {}
         self.warmup_round = False
         i = 0
         rounds = self.config.getint("benchmarking", "rounds")
         while i < rounds:
-            log.info(f"Rank {self.comm.Get_rank()}: Starting run {i}")
-            status, runNode, last_result = self._monitor.run_application(
+            log.info(f"Rank {self.comm.get_rank()}: Starting run {i}")
+            status, run_node, last_result = self._monitor.run_application(
                 str(i), record=True
             )
 
             if status == MonitorStatus.SCRIPT_ERROR:
-                if runNode is not None:
-                    log.error(f"Rank {self.comm.Get_rank()}: Script error")
-                    multirun_nodes[str(i)] = runNode
-                    failedRun = self._process_multirun(multirun_nodes)
+                if run_node is not None:
+                    log.error(f"Rank {self.comm.get_rank()}: Script error")
+                    multirun_nodes[str(i)] = run_node
+                    failed_run = self._process_multirun(multirun_nodes)
                     log.error(
                         f"Storing failed run under {self.config.get('output', 'data_out')}/{app.name}"
                     )
-                    self._export_multirun(failedRun)
+                    self._export_multirun(failed_run)
 
                 return status, last_result
             elif status == MonitorStatus.FILE_NOT_FOUND:
-                log.error(f"Rank {self.comm.Get_rank()}: App not found")
+                log.error(f"Rank {self.comm.get_rank()}: App not found")
                 return status, last_result
             elif status == MonitorStatus.SP_ERROR:
                 log.error(
-                    f"Rank {self.comm.Get_rank()}: Failed to start run {i}, saving previous runs (if any), and exiting."
+                    f"Rank {self.comm.get_rank()}: Failed to start run {i}, saving previous runs (if any), and exiting."
                 )
                 break
 
-            if self.comm.Get_rank() == 0 and runNode:
-                log.info(f"Rank {self.comm.Get_rank()}: Processing run {i}")
-                runNode.metadata = {**runNode.metadata, **self.l_host_metadata}
-                for node in runNode.nodes.values():
+            if self.comm.get_rank() == 0 and run_node:
+                log.info(f"Rank {self.comm.get_rank()}: Processing run {i}")
+                run_node.metadata = {**run_node.metadata, **self.l_host_metadata}
+                for node in run_node.nodes.values():
                     node.metadata["mpi_ranks"] = self.host_rank[node.id]
 
-                runNode = processDataNode(runNode, self.config)
-                multirun_nodes[str(i)] = runNode
+                run_node = process_data_node(run_node, self.config)
+                multirun_nodes[str(i)] = run_node
 
             i += 1
 
         self._monitor.close()
 
         # Get app node data if it exists
-        if self.comm.Get_rank() == 0 and len(multirun_nodes) > 0:
+        if self.comm.get_rank() == 0 and len(multirun_nodes) > 0:
             multirun_node = self._process_multirun(multirun_nodes)
             self._export_multirun(multirun_node)
             self._run_postprocess_callbacks(multirun_node)
@@ -428,7 +428,7 @@ class Perun(metaclass=Singleton):
             app_data = self.import_from(app_data_file, IOFormat.HDF5)
             app_data.metadata["last_execution_dt"] = starttime
             previous_run_ids = list(app_data.nodes.keys())
-            multirun_id = increaseIdCounter(previous_run_ids, multirun_id)
+            multirun_id = increase_id_counter(previous_run_ids, multirun_id)
             multirun_node.id = multirun_id
             app_data.nodes[multirun_node.id] = multirun_node
             app_data.processed = False
@@ -444,7 +444,7 @@ class Perun(metaclass=Singleton):
                 nodes={multirun_id: multirun_node},
                 processed=False,
             )
-        app_data = processDataNode(app_data, self.config)
+        app_data = process_data_node(app_data, self.config)
 
         self.export_to(data_out, app_data, IOFormat.HDF5)
         if out_format != IOFormat.HDF5:
@@ -473,15 +473,15 @@ class Perun(metaclass=Singleton):
             nodes=multirun_nodes,
             processed=False,
         )
-        multirun_node = processDataNode(multirun_node, self.config)
+        multirun_node = process_data_node(multirun_node, self.config)
         return multirun_node
 
-    def import_from(self, filePath: Path, format: IOFormat) -> DataNode:
+    def import_from(self, file_path: Path, format: IOFormat) -> DataNode:
         """Import data node from given filepath.
 
         Parameters
         ----------
-        filePath : Path
+        file_path : Path
             Perun data node file path.
         format : IOFormat
             File format.
@@ -491,27 +491,27 @@ class Perun(metaclass=Singleton):
         DataNode
             Imported DataNode.
         """
-        return importFrom(filePath, format)
+        return import_from(file_path, format)
 
     def export_to(
-        self, dataOut: Path, dataNode: DataNode, format: IOFormat, mr_id: str = ""
+        self, data_out: Path, data_node: DataNode, format: IOFormat, mr_id: str = ""
     ) -> None:
         """Export data to selected format.
 
         Parameters
         ----------
-        dataOut : Path
+        data_out : Path
             Directory where data will be saved.
-        dataNode : DataNode
+        data_node : DataNode
             Data node to export.
         format : IOFormat
             Format to export data.
         mr_id : str, optional
             The id of the multi_run to be exported, the last one if left empty.
         """
-        exportTo(dataOut, dataNode, format, mr_id)
+        export_to(data_out, data_node, format, mr_id)
 
-    def _run_postprocess_callbacks(self, dataNode: DataNode) -> None:
+    def _run_postprocess_callbacks(self, data_node: DataNode) -> None:
         for name, callback in self._postprocess_callbacks.items():
             log.info(f"Running callback {name}")
-            callback(dataNode)
+            callback(data_node)

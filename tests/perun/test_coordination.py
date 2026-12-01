@@ -5,7 +5,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from perun.comm import Comm
-from perun.coordination import assignSensors, getHostRankDict
+from perun.coordination import assign_sensors, get_host_rank_dict
 
 
 @given(
@@ -14,26 +14,26 @@ from perun.coordination import assignSensors, getHostRankDict
     ),
     available_sensors=st.dictionaries(st.text(), st.tuples(st.text(), st.text())),
 )
-def test_assignSensors(hostnames, available_sensors):
-    # First test getHostRankDict
+def test_assign_sensors(hostnames, available_sensors):
+    # First test get_host_rank_dict
     hostnames_list = []
     for hostname, n in hostnames:
         hostnames_list.extend([hostname] * n)
 
     world_size = len(hostnames_list)
     comm = MagicMock(spec=Comm)
-    comm.Get_rank = MagicMock(return_value=random.randint(0, world_size - 1))
-    comm.Get_size = MagicMock(return_value=world_size)
+    comm.get_rank = MagicMock(return_value=random.randint(0, world_size - 1))
+    comm.get_size = MagicMock(return_value=world_size)
     comm.allgather = MagicMock(
         return_value=[(hostnames_list[rank], rank) for rank in range(world_size)]
     )
 
-    hostRankDict_result = getHostRankDict(comm, hostnames_list[comm.Get_rank()])
+    host_rank_dict_result = get_host_rank_dict(comm, hostnames_list[comm.get_rank()])
 
-    assert isinstance(hostRankDict_result, dict)
+    assert isinstance(host_rank_dict_result, dict)
 
     assigned_ranks = set()
-    for key, value in hostRankDict_result.items():
+    for key, value in host_rank_dict_result.items():
         assert isinstance(key, str)
         assert isinstance(value, list)
         assert all(isinstance(rank, int) for rank in value)
@@ -44,19 +44,19 @@ def test_assignSensors(hostnames, available_sensors):
             assert rank < world_size
             assert rank >= 0
 
-    comm.Get_rank.assert_called()
+    comm.get_rank.assert_called()
     comm.allgather.assert_called()
 
     g_available_sensors = [available_sensors for _ in range(world_size)]
 
-    assignedSensors_result = assignSensors(hostRankDict_result, g_available_sensors)
-    assert isinstance(assignedSensors_result, list)
-    assert len(assignedSensors_result) == world_size
+    assigned_sensors_result = assign_sensors(host_rank_dict_result, g_available_sensors)
+    assert isinstance(assigned_sensors_result, list)
+    assert len(assigned_sensors_result) == world_size
 
     # Ensure that only the first rank of each host has sensors assigned
-    for hostname, ranks in hostRankDict_result.items():
+    for hostname, ranks in host_rank_dict_result.items():
         for rank in ranks:
             if rank == min(ranks):
-                assert assignedSensors_result[rank] == available_sensors
+                assert assigned_sensors_result[rank] == available_sensors
             else:
-                assert assignedSensors_result[rank] == {}
+                assert assigned_sensors_result[rank] == {}

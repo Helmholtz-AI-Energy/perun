@@ -72,11 +72,11 @@ def monitor(region_name: str | None = None) -> Callable:
             if perun.warmup_round:
                 func_result = func(*args, **kwargs)
             else:
-                log.info(f"Rank {perun.comm.Get_rank()}: Entering '{region_id}'")
+                log.info(f"Rank {perun.comm.get_rank()}: Entering '{region_id}'")
                 perun.mark_event(region_id)
                 func_result = func(*args, **kwargs)
                 perun.mark_event(region_id)
-                log.info(f"Rank {perun.comm.Get_rank()}: Leaving '{region_id}'")
+                log.info(f"Rank {perun.comm.get_rank()}: Leaving '{region_id}'")
 
             return func_result
 
@@ -164,11 +164,11 @@ def register_callback(func: Callable[[DataNode], None]) -> None:
     func : Callable[[DataNode], None]
         Function to be called.
     """
-    perun: Perun | None = Perun.getInstance()
+    perun: Perun | None = Perun.get_instance()
     func_name: str = func.__name__  # ty: ignore[missing-attribute]
 
     if perun and func_name not in perun._postprocess_callbacks:
-        log.info(f"Rank {perun.comm.Get_rank()}: Registering callback {func_name}")
+        log.info(f"Rank {perun.comm.get_rank()}: Registering callback {func_name}")
         perun._postprocess_callbacks[func_name] = func
 
 
@@ -193,7 +193,7 @@ def register_live_callback(
     id : str
         Identifier for the live callback, used to register it in the Perun instance.
     """
-    perun: Perun | None = Perun.getInstance()
+    perun: Perun | None = Perun.get_instance()
     if perun and id not in perun._live_callbacks:
-        log.info(f"Rank {perun.comm.Get_rank()}: Registering live callback {id}")
+        log.info(f"Rank {perun.comm.get_rank()}: Registering live callback {id}")
         perun._live_callbacks[id] = obj

@@ -16,7 +16,7 @@ from perun.data_model.measurement_type import Unit
 from perun.data_model.sensor import DeviceType
 
 
-class _AmdSmiException(Exception):
+class _AmdSmiError(Exception):
     pass
 
 
@@ -30,7 +30,7 @@ class _AmdSmiInitFlags(enum.Enum):
 
 def _make_fake_amdsmi(n_devices=2, power=120, mem_used=2048, mem_total=16384):
     mod = types.ModuleType("amdsmi")
-    mod.AmdSmiException = _AmdSmiException
+    mod.AmdSmiException = _AmdSmiError
     mod.AmdSmiMemoryType = _AmdSmiMemoryType
     mod.AmdSmiInitFlags = _AmdSmiInitFlags
 
@@ -101,7 +101,7 @@ def test_setup_metadata(backend):
 
 
 def test_available_sensors_power_and_mem(backend):
-    sensors = backend.availableSensors()
+    sensors = backend.available_sensors()
     # 2 devices * (power + mem) = 4 sensors.
     assert len(sensors) == 4
     assert any(s.endswith("_POWER") for s in sensors)
@@ -109,7 +109,7 @@ def test_available_sensors_power_and_mem(backend):
 
 
 def test_available_sensors_units(backend):
-    sensors = backend.availableSensors()
+    sensors = backend.available_sensors()
     for sensor_id, (_backend_id, dev_type, unit) in sensors.items():
         assert dev_type == DeviceType.GPU
         if sensor_id.endswith("_POWER"):
@@ -119,23 +119,23 @@ def test_available_sensors_units(backend):
 
 
 def test_power_sensor_reads(backend):
-    power_id = next(s for s in backend.availableSensors() if s.endswith("_POWER"))
-    (sensor,) = backend.getSensors({power_id})
-    assert sensor.dataType.unit == Unit.WATT
+    power_id = next(s for s in backend.available_sensors() if s.endswith("_POWER"))
+    (sensor,) = backend.get_sensors({power_id})
+    assert sensor.data_type.unit == Unit.WATT
     assert int(sensor.read()) == 120
 
 
 def test_mem_sensor_reads_uint64(backend):
-    mem_id = next(s for s in backend.availableSensors() if s.endswith("_MEM"))
-    (sensor,) = backend.getSensors({mem_id})
+    mem_id = next(s for s in backend.available_sensors() if s.endswith("_MEM"))
+    (sensor,) = backend.get_sensors({mem_id})
     value = sensor.read()
     assert value.dtype == np.uint64
     assert int(value) == 2048
 
 
 def test_power_callback_error_returns_zero(backend, fake_amdsmi):
-    power_id = next(s for s in backend.availableSensors() if s.endswith("_POWER"))
-    (sensor,) = backend.getSensors({power_id})
+    power_id = next(s for s in backend.available_sensors() if s.endswith("_POWER"))
+    (sensor,) = backend.get_sensors({power_id})
 
     def boom(handle):
         raise fake_amdsmi.AmdSmiException("read failure")

@@ -19,10 +19,10 @@ from perun.comm import Comm
 from perun.data_model.data import DataNode, LocalRegions, NodeType
 from perun.data_model.measurement_type import Number
 from perun.monitoring.subprocess import (
-    _warnOnSlowRead,
-    createNode,
-    perunSubprocess,
-    prepSensors,
+    _warn_on_slow_read,
+    create_node,
+    perun_subprocess,
+    prep_sensors,
 )
 from perun.processing import (
     AggregateType,
@@ -32,7 +32,7 @@ from perun.processing import (
     MetricType,
     Stats,
     Unit,
-    processDataNode,
+    process_data_node,
 )
 
 from .application import Application
@@ -140,10 +140,10 @@ class PerunMonitor:
     def _create_subprocess(self) -> None:
         self.queue = Queue()
         self.perunSP = Process(
-            target=perunSubprocess,
+            target=perun_subprocess,
             args=[
                 self.queue,
-                self._comm.Get_rank(),
+                self._comm.get_rank(),
                 self._l_assigned_sensors,
                 self._config,
                 self.sp_ready_event,
@@ -154,37 +154,37 @@ class PerunMonitor:
                 self._live_callback_inits,
             ],
         )
-        log.info(f"Rank {self._comm.Get_rank()}: Starting monitoring subprocess")
+        log.info(f"Rank {self._comm.get_rank()}: Starting monitoring subprocess")
         self.perunSP.start()
-        log.info(f"Rank {self._comm.Get_rank()}: Started monitoring subprocess")
-        log.debug(f"Rank {self._comm.Get_rank()}: Alive: {self.perunSP.is_alive()}")
-        log.debug(f"Rank {self._comm.Get_rank()}: SP PID: {self.perunSP.pid}")
+        log.info(f"Rank {self._comm.get_rank()}: Started monitoring subprocess")
+        log.debug(f"Rank {self._comm.get_rank()}: Alive: {self.perunSP.is_alive()}")
+        log.debug(f"Rank {self._comm.get_rank()}: SP PID: {self.perunSP.pid}")
         log.debug(
-            f"Rank {self._comm.Get_rank()}: SP Exit Code: {self.perunSP.exitcode}"
+            f"Rank {self._comm.get_rank()}: SP Exit Code: {self.perunSP.exitcode}"
         )
-        log.info(f"Rank {self._comm.Get_rank()}: Monitoring subprocess started")
+        log.info(f"Rank {self._comm.get_rank()}: Monitoring subprocess started")
 
     def _check_subprocess_health(self) -> None:
         event_set = self.sp_ready_event.wait(30)
         if self.perunSP and not event_set:
             log.error(
-                f"Rank {self._comm.Get_rank()}: Children: {multiprocessing.active_children()}"
+                f"Rank {self._comm.get_rank()}: Children: {multiprocessing.active_children()}"
             )
             log.error(
-                f"Rank {self._comm.Get_rank()}: Monitoring subprocess did not start in time"
+                f"Rank {self._comm.get_rank()}: Monitoring subprocess did not start in time"
             )
-            log.error(f"Rank {self._comm.Get_rank()}: Alive: {self.perunSP.is_alive()}")
-            log.error(f"Rank {self._comm.Get_rank()}: SP PID: {self.perunSP.pid}")
-            log.error(f"Rank {self._comm.Get_rank()}: SP Exit Code: {self.perunSP}")
+            log.error(f"Rank {self._comm.get_rank()}: Alive: {self.perunSP.is_alive()}")
+            log.error(f"Rank {self._comm.get_rank()}: SP PID: {self.perunSP.pid}")
+            log.error(f"Rank {self._comm.get_rank()}: SP Exit Code: {self.perunSP}")
             self.status = MonitorStatus.SP_ERROR
             self._close_subprocess()
 
-        log.info(f"Rank {self._comm.Get_rank()}: Waiting for everyones status")
+        log.info(f"Rank {self._comm.get_rank()}: Waiting for everyones status")
         self.all_status = self._comm.allgather(self.status)
         if MonitorStatus.SP_ERROR in self.all_status:
-            log.error(f"Rank {self._comm.Get_rank()}: Stopping run")
+            log.error(f"Rank {self._comm.get_rank()}: Stopping run")
             log.error(
-                f"Rank {self._comm.Get_rank()}: Children: {multiprocessing.active_children()}"
+                f"Rank {self._comm.get_rank()}: Children: {multiprocessing.active_children()}"
             )
 
             self.status = MonitorStatus.SP_ERROR
@@ -227,7 +227,7 @@ class PerunMonitor:
             5. Stops the application and retrieves the data.
         - If `record` is False, the method simply runs the application without recording data.
         """
-        log.info(f"Rank {self._comm.Get_rank()}: _run_application")
+        log.info(f"Rank {self._comm.get_rank()}: _run_application")
 
         if record:
             if self._app.is_binary:
@@ -247,18 +247,18 @@ class PerunMonitor:
             except Exception as e:
                 self.status = MonitorStatus.SCRIPT_ERROR
                 log.error(
-                    f"Rank {self._comm.Get_rank()}:  Found error on monitored application: {str(self._app)}"
+                    f"Rank {self._comm.get_rank()}:  Found error on monitored application: {str(self._app)}"
                 )
                 s, r = getattr(e, "message", str(e)), getattr(e, "message", repr(e))
-                log.error(f"Rank {self._comm.Get_rank()}: {s}")
-                log.error(f"Rank {self._comm.Get_rank()}: {r}")
+                log.error(f"Rank {self._comm.get_rank()}: {s}")
+                log.error(f"Rank {self._comm.get_rank()}: {r}")
             return self.status, None, result
 
     def _run_python_app(
         self, run_id: str
     ) -> tuple[MonitorStatus, DataNode | None, Any]:
         # 3) Start application
-        log.info(f"Rank {self._comm.Get_rank()}: Starting App")
+        log.info(f"Rank {self._comm.get_rank()}: Starting App")
 
         if (
             len(self._l_assigned_sensors.keys()) > 0
@@ -278,7 +278,7 @@ class PerunMonitor:
         self.start_event.set()
         starttime_ns = time.perf_counter_ns()
         try:
-            log.info(f"Rank {self._comm.Get_rank()}: Running app {self._app}")
+            log.info(f"Rank {self._comm.get_rank()}: Running app {self._app}")
             app_result = self._app.run()
             endtime_ns = time.perf_counter_ns()
         except SystemExit:
@@ -286,32 +286,32 @@ class PerunMonitor:
             log.info(
                 "The application exited using exit(), quit() or sys.exit(). This is not the recommended way to exit an application, as it complicates the data collection process. Please refactor your code."
             )
-            recoveredNodes = self._handle_failed_run(
+            recovered_nodes = self._handle_failed_run(
                 starttime_ns, time.perf_counter_ns()
             )
-            return self.status, recoveredNodes, None
+            return self.status, recovered_nodes, None
 
         except Exception as e:
             self.status = MonitorStatus.SCRIPT_ERROR
             log.error(
-                f"Rank {self._comm.Get_rank()}:  Found error on monitored script: {str(self._app)}"
+                f"Rank {self._comm.get_rank()}:  Found error on monitored script: {str(self._app)}"
             )
             s, r = getattr(e, "message", str(e)), getattr(e, "message", repr(e))
-            log.error(f"Rank {self._comm.Get_rank()}: {s}")
-            log.error(f"Rank {self._comm.Get_rank()}: {r}")
+            log.error(f"Rank {self._comm.get_rank()}: {s}")
+            log.error(f"Rank {self._comm.get_rank()}: {r}")
             self.stop_event.set()
             log.error(
-                f"Rank {self._comm.Get_rank()}:  Set start and stop event forcefully"
+                f"Rank {self._comm.get_rank()}:  Set start and stop event forcefully"
             )
-            recoveredNodes = self._handle_failed_run(
+            recovered_nodes = self._handle_failed_run(
                 starttime_ns, time.perf_counter_ns()
             )
-            return self.status, recoveredNodes, None
+            return self.status, recovered_nodes, None
 
         self.stop_event.set()
         self.status = MonitorStatus.PROCESSING
         # run_stoptime = datetime.utcnow()
-        log.info(f"Rank {self._comm.Get_rank()}: App Stopped")
+        log.info(f"Rank {self._comm.get_rank()}: App Stopped")
         node = self._process_single_run(run_id, starttime_ns, endtime_ns)
 
         # 4) App finished, stop subrocess and get data
@@ -324,16 +324,16 @@ class PerunMonitor:
         # 1) Prepare sensors
         (
             t_metadata,
-            lSensors,
-        ) = prepSensors(self._backends, self._l_assigned_sensors)
+            l_sensors,
+        ) = prep_sensors(self._backends, self._l_assigned_sensors)
         log.debug(f"SP: backends -- {self._backends}")
         log.debug(f"SP: l_sensor_config -- {self._l_assigned_sensors}")
-        log.debug(f"Rank {self._comm.Get_rank()}: perunSP lSensors: {lSensors}")
+        log.debug(f"Rank {self._comm.get_rank()}: perunSP lSensors: {l_sensors}")
 
         timesteps: list[int] = []
-        rawValues: list[list[Number]] = []
-        for _ in lSensors:
-            rawValues.append([])
+        raw_values: list[list[Number]] = []
+        for _ in l_sensors:
+            raw_values.append([])
 
         sampling_period = self._config.getfloat("monitor", "sampling_period")
 
@@ -344,35 +344,39 @@ class PerunMonitor:
         warned = False
 
         timesteps.append(starttime_ns)
-        for idx, device in enumerate(lSensors):
-            rawValues[idx].append(device.read())
+        for idx, device in enumerate(l_sensors):
+            raw_values[idx].append(device.read())
 
-        exitCode = process.poll()
+        exit_code = process.poll()
         delta = (time.perf_counter_ns() - timesteps[-1]) * 1e-9
-        warned = _warnOnSlowRead(delta, sampling_period, warned)
+        warned = _warn_on_slow_read(delta, sampling_period, warned)
 
-        while not isinstance(exitCode, int):
+        while not isinstance(exit_code, int):
             time.sleep(max(sampling_period - delta, 0.0))
             timesteps.append(time.perf_counter_ns())
-            for idx, device in enumerate(lSensors):
-                rawValues[idx].append(device.read())
+            for idx, device in enumerate(l_sensors):
+                raw_values[idx].append(device.read())
 
-            exitCode = process.poll()
+            exit_code = process.poll()
             delta = (time.perf_counter_ns() - timesteps[-1]) * 1e-9
-            warned = _warnOnSlowRead(delta, sampling_period, warned)
+            warned = _warn_on_slow_read(delta, sampling_period, warned)
 
         endtime_ns = time.perf_counter_ns()
         timesteps.append(time.perf_counter_ns())
-        for idx, device in enumerate(lSensors):
-            rawValues[idx].append(device.read())
-        log.info(f"Rank {self._comm.Get_rank()}: App Stopped with exit code {exitCode}")
+        for idx, device in enumerate(l_sensors):
+            raw_values[idx].append(device.read())
+        log.info(
+            f"Rank {self._comm.get_rank()}: App Stopped with exit code {exit_code}"
+        )
 
         # 3) Create data node
-        hostNode = createNode(timesteps, t_metadata, rawValues, lSensors, self._config)
-        processDataNode(hostNode, self._config)
-        globalRegions = [LocalRegions()]
+        host_node = create_node(
+            timesteps, t_metadata, raw_values, l_sensors, self._config
+        )
+        process_data_node(host_node, self._config)
+        global_regions = [LocalRegions()]
 
-        if len(lSensors) == 0:
+        if len(l_sensors) == 0:
             metrics = {
                 MetricType.RUNTIME: Metric(
                     type=MetricType.RUNTIME,
@@ -388,24 +392,26 @@ class PerunMonitor:
                     agg=AggregateType.MAX,
                 )
             }
-            hostNode.metrics.update(metrics)
+            host_node.metrics.update(metrics)
 
         # 4) Collect data from everyone on the first rank
-        runNode = DataNode(id=run_id, type=NodeType.RUN, nodes={hostNode.id: hostNode})
-        runNode.addRegionData(globalRegions, starttime_ns)
+        run_node = DataNode(
+            id=run_id, type=NodeType.RUN, nodes={host_node.id: host_node}
+        )
+        run_node.add_region_data(global_regions, starttime_ns)
 
-        return MonitorStatus.READY, runNode, None
+        return MonitorStatus.READY, run_node, None
 
     def _handle_failed_run(self, starttime_ns: int, endtime_ns: int) -> DataNode | None:
-        availableRanks = self._comm.check_available_ranks()
+        available_ranks = self._comm.check_available_ranks()
 
-        log.error(f"Rank {self._comm.Get_rank()}: Available ranks {availableRanks}")
+        log.error(f"Rank {self._comm.get_rank()}: Available ranks {available_ranks}")
         try:
-            recoverdNodes = self._process_single_run(
+            recoverd_nodes = self._process_single_run(
                 "failed",
                 starttime_ns,
                 endtime_ns,
-                available_ranks=availableRanks,
+                available_ranks=available_ranks,
                 queue_timeout=self._config.getint("monitor", "queue_timeout"),
             )
         except Empty:
@@ -422,13 +428,13 @@ class PerunMonitor:
             self._close_subprocess()
             return None
         else:
-            if recoverdNodes:
+            if recoverd_nodes:
                 # Mark run as failed in the configuration
                 app_name = "failed_" + self._config.get("output", "app_name")
                 self._config.set("output", "app_name", app_name)
                 # self.config.set("output", "run_id", "failed_" + self.config.get("output", "run_id"))
                 self._close_subprocess()
-                return recoverdNodes
+                return recoverd_nodes
         self._close_subprocess()
         return None
 
@@ -461,31 +467,31 @@ class PerunMonitor:
             If the rank spawned a subprocess, returns the data node with the data, else
         """
         if self.queue and self.perunSP:
-            log.info(f"Rank {self._comm.Get_rank()}: Collecting queue data.")
-            nodeData = self.queue.get(block=True, timeout=queue_timeout)
+            log.info(f"Rank {self._comm.get_rank()}: Collecting queue data.")
+            node_data = self.queue.get(block=True, timeout=queue_timeout)
         else:
-            nodeData = None
+            node_data = None
 
-        log.info(f"Rank {self._comm.Get_rank()}: Gathering data.")
+        log.info(f"Rank {self._comm.get_rank()}: Gathering data.")
 
         # 5) Collect data from everyone on the first rank
-        dataNodes: list[DataNode] | None = None
-        globalRegions: list[LocalRegions] | None = None
+        data_nodes: list[DataNode] | None = None
+        global_regions: list[LocalRegions] | None = None
         if not available_ranks:
-            dataNodes = self._comm.gather(nodeData, root=0)
-            globalRegions = self._comm.gather(self.local_regions, root=0)
+            data_nodes = self._comm.gather(node_data, root=0)
+            global_regions = self._comm.gather(self.local_regions, root=0)
         else:
-            dataNodes = self._comm.gather_from_ranks(
-                nodeData, ranks=available_ranks, root=available_ranks[0]
+            data_nodes = self._comm.gather_from_ranks(
+                node_data, ranks=available_ranks, root=available_ranks[0]
             )
-            globalRegions = self._comm.gather_from_ranks(
+            global_regions = self._comm.gather_from_ranks(
                 self.local_regions, ranks=available_ranks, root=available_ranks[0]
             )
         metrics: dict[MetricType, Metric | Stats] = {}
-        if dataNodes and globalRegions:
-            dataNodesDict = {node.id: node for node in dataNodes if node}
-            if len(dataNodesDict) == 0:
-                log.warning(f"Rank {self._comm.Get_rank()}: No rank reported any data.")
+        if data_nodes and global_regions:
+            data_nodes_dict = {node.id: node for node in data_nodes if node}
+            if len(data_nodes_dict) == 0:
+                log.warning(f"Rank {self._comm.get_rank()}: No rank reported any data.")
                 metrics[MetricType.RUNTIME] = Metric(
                     type=MetricType.RUNTIME,
                     value=np.float32((endtime_ns - starttime_ns) / 1e9),
@@ -501,12 +507,12 @@ class PerunMonitor:
                 )
 
             # 6) On the first rank, create run node
-            runNode = DataNode(
-                id=run_id, type=NodeType.RUN, nodes=dataNodesDict, metrics=metrics
+            run_node = DataNode(
+                id=run_id, type=NodeType.RUN, nodes=data_nodes_dict, metrics=metrics
             )
-            runNode.addRegionData(globalRegions, starttime_ns)
+            run_node.add_region_data(global_regions, starttime_ns)
 
-            return runNode
+            return run_node
         return None
 
     def _close_subprocess(self) -> None:
@@ -517,15 +523,15 @@ class PerunMonitor:
             log.debug(f"SP exit code {self.perunSP.exitcode}")
             if self.perunSP.exitcode is None:
                 log.warning(
-                    f"Rank {self._comm.Get_rank()}: Monitoring subprocess did not close in time, terminating."
+                    f"Rank {self._comm.get_rank()}: Monitoring subprocess did not close in time, terminating."
                 )
                 self.perunSP.terminate()
                 self.perunSP.join()
                 if self.perunSP.exitcode and self.perunSP.exitcode != 0:  # ty: ignore[redundant-condition]
                     log.warning(
-                        f"Rank {self._comm.Get_rank()}: Monitoring subprocess exited with code {self.perunSP.exitcode}"
+                        f"Rank {self._comm.get_rank()}: Monitoring subprocess exited with code {self.perunSP.exitcode}"
                     )
 
             self.queue.close()
             self.queue = None
-            log.info(f"Rank {self._comm.Get_rank()}: Monitoring subprocess closed")
+            log.info(f"Rank {self._comm.get_rank()}: Monitoring subprocess closed")

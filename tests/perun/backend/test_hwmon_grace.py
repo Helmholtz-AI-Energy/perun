@@ -84,7 +84,7 @@ def backend(fake_hwmon):
 
 
 def test_setup_discovers_all_power_sensors(backend):
-    sensors = backend.availableSensors()
+    sensors = backend.available_sensors()
     # 3 sensors on hwmon0 + 1 sensor on hwmon1 = 4 devices.
     assert len(sensors) == 4
 
@@ -98,7 +98,7 @@ MODULE_ID = "module_power_socket_0_hwmon1_power1"
 
 
 def test_sensor_ids_derived_from_oem_info(backend):
-    ids = set(backend.availableSensors().keys())
+    ids = set(backend.available_sensors().keys())
     assert GRACE_ID in ids
     assert CPU_ID in ids
     assert SYSIO_ID in ids
@@ -106,7 +106,7 @@ def test_sensor_ids_derived_from_oem_info(backend):
 
 
 def test_device_types_mapped_from_oem_info(backend):
-    sensors = backend.availableSensors()
+    sensors = backend.available_sensors()
     assert sensors[GRACE_ID][1] == DeviceType.SOCKET
     assert sensors[CPU_ID][1] == DeviceType.CPU
     assert sensors[SYSIO_ID][1] == DeviceType.SYSIO
@@ -115,24 +115,24 @@ def test_device_types_mapped_from_oem_info(backend):
 
 
 def test_available_sensors_units_are_watt(backend):
-    for _, (backend_id, _dev_type, unit) in backend.availableSensors().items():
+    for _, (backend_id, _dev_type, unit) in backend.available_sensors().items():
         assert backend_id == backend.id
         assert unit == Unit.WATT
 
 
 def test_sensor_metadata_and_magnitude(backend):
-    (sensor,) = backend.getSensors({GRACE_ID})
-    assert sensor.dataType.unit == Unit.WATT
+    (sensor,) = backend.get_sensors({GRACE_ID})
+    assert sensor.data_type.unit == Unit.WATT
     # power*_average is reported in microwatts.
-    assert sensor.dataType.mag == Magnitude.MICRO
+    assert sensor.data_type.mag == Magnitude.MICRO
     assert sensor.metadata["sensor_type"] == "power_average"
     assert sensor.metadata["device_name"] == "Grace Power Socket 0"
     assert sensor.metadata["hwmon_device"] == "hwmon0"
 
 
 def test_get_sensors_and_read(backend):
-    ids = set(backend.availableSensors().keys())
-    sensors = backend.getSensors(ids)
+    ids = set(backend.available_sensors().keys())
+    sensors = backend.get_sensors(ids)
     assert {s.id for s in sensors} == ids
     for sensor in sensors:
         value = sensor.read()
@@ -141,12 +141,12 @@ def test_get_sensors_and_read(backend):
 
 
 def test_read_returns_file_value(backend):
-    (sensor,) = backend.getSensors({CPU_ID})
+    (sensor,) = backend.get_sensors({CPU_ID})
     assert int(sensor.read()) == 40_000_000
 
 
 def test_callback_reads_current_file_value(backend, fake_hwmon):
-    (sensor,) = backend.getSensors({GRACE_ID})
+    (sensor,) = backend.get_sensors({GRACE_ID})
     first = int(sensor.read())
 
     # The backend keeps the file handle open and seeks to 0, so we must update
@@ -161,7 +161,7 @@ def test_callback_reads_current_file_value(backend, fake_hwmon):
 
 
 def test_read_empty_file_returns_zero(backend, fake_hwmon):
-    (sensor,) = backend.getSensors({CPU_ID})
+    (sensor,) = backend.get_sensors({CPU_ID})
     power_file = fake_hwmon / "hwmon0" / "device" / "power2_average"
     with open(power_file, "r+") as fh:
         fh.seek(0)
@@ -190,7 +190,7 @@ def test_no_power_sensors_yields_empty_backend(tmp_path, monkeypatch, setup_clea
         hwmon_mod.cpuinfo, "get_cpu_info", lambda: {"brand_raw": "NVIDIA Grace"}
     )
     b = HWMonGraceBackend()
-    assert b.availableSensors() == {}
+    assert b.available_sensors() == {}
     b.close()
 
 
@@ -206,7 +206,7 @@ def test_duplicate_oem_labels_do_not_collide(tmp_path, monkeypatch, setup_cleanu
         hwmon_mod.cpuinfo, "get_cpu_info", lambda: {"brand_raw": "NVIDIA Grace"}
     )
     b = HWMonGraceBackend()
-    ids = set(b.availableSensors().keys())
+    ids = set(b.available_sensors().keys())
     # Both sensors are retained (no silent overwrite).
     assert len(ids) == 2
     assert "grace_power_socket_0_hwmon0_power1" in ids
@@ -228,7 +228,7 @@ def test_empty_oem_info_falls_back_to_device_and_index(
         hwmon_mod.cpuinfo, "get_cpu_info", lambda: {"brand_raw": "NVIDIA Grace"}
     )
     b = HWMonGraceBackend()
-    ids = set(b.availableSensors().keys())
+    ids = set(b.available_sensors().keys())
     assert ids == {"hwmon0_power1"}
     b.close()
 
@@ -242,7 +242,7 @@ def test_missing_device_subdir_is_skipped(tmp_path, monkeypatch, setup_cleanup):
         hwmon_mod.cpuinfo, "get_cpu_info", lambda: {"brand_raw": "NVIDIA Grace"}
     )
     b = HWMonGraceBackend()
-    assert b.availableSensors() == {}
+    assert b.available_sensors() == {}
     b.close()
 
 

@@ -39,21 +39,21 @@ class HWMonGraceBackend(Backend):
         """Initialize hwmon backend and discover available sensors."""
         self._files: list[IOBase] = []
 
-        cpuInfo = cpuinfo.get_cpu_info()
+        cpu_info = cpuinfo.get_cpu_info()
         self._metadata: dict[str, str] = {}
-        for key, value in cpuInfo.items():
+        for key, value in cpu_info.items():
             if value is not None and value != "":
                 self._metadata[key] = str(value)
 
         self.devices: dict[str, Sensor] = {}
         log.debug(f"CPU info metadata: {pp.pformat(self._metadata)}")
 
-        hwmonPath = Path(HWMON_PATH)
+        hwmon_path = Path(HWMON_PATH)
 
-        if not hwmonPath.exists():
+        if not hwmon_path.exists():
             raise ImportWarning("No hwmon interface available")
 
-        def getCallback(file: IOBase, file_path: str) -> Callable[[], Number]:
+        def get_callback(file: IOBase, file_path: str) -> Callable[[], Number]:
             """Create a callback function to read sensor value from file.
 
             Parameters
@@ -108,7 +108,7 @@ class HWMonGraceBackend(Backend):
                 return ""
 
         # Iterate over all hwmon devices
-        for hwmon_dir in sorted(hwmonPath.iterdir()):
+        for hwmon_dir in sorted(hwmon_path.iterdir()):
             if not hwmon_dir.is_dir():
                 continue
 
@@ -170,7 +170,7 @@ class HWMonGraceBackend(Backend):
                             sensor_id = f"{hwmon_name}_power{sensor_index}"
 
                         # Create metadata for this sensor (power_average is in microwatts)
-                        dataType = MetricMetaData(
+                        data_type = MetricMetaData(
                             Unit.WATT,
                             Magnitude.MICRO,
                             np.dtype("int64"),
@@ -189,8 +189,8 @@ class HWMonGraceBackend(Backend):
                             sensor_id,
                             device_type,
                             sensor_metadata,
-                            dataType,
-                            getCallback(sensor_file_handle, str(sensor_path)),
+                            data_type,
+                            get_callback(sensor_file_handle, str(sensor_path)),
                         )
 
                         self.devices[device.id] = device
@@ -208,7 +208,7 @@ class HWMonGraceBackend(Backend):
             file.close()
         return
 
-    def availableSensors(self) -> dict[str, tuple[str, DeviceType, Unit]]:
+    def available_sensors(self) -> dict[str, tuple[str, DeviceType, Unit]]:
         """Return string id set of visible devices.
 
         Returns
@@ -217,16 +217,16 @@ class HWMonGraceBackend(Backend):
             Set with visible device ids.
         """
         return {
-            sensor_id: (self.id, sensor.type, sensor.dataType.unit)
+            sensor_id: (self.id, sensor.type, sensor.data_type.unit)
             for sensor_id, sensor in self.devices.items()
         }
 
-    def getSensors(self, deviceList: set[str]) -> list[Sensor]:
+    def get_sensors(self, device_list: set[str]) -> list[Sensor]:
         """Gather device objects based on a set of device ids.
 
         Parameters
         ----------
-        deviceList : set[str]
+        device_list : set[str]
             Set of device ids.
 
         Returns
@@ -234,4 +234,4 @@ class HWMonGraceBackend(Backend):
         list[Sensor]
             Device objects.
         """
-        return [self.devices[deviceId] for deviceId in deviceList]
+        return [self.devices[deviceId] for deviceId in device_list]

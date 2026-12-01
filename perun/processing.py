@@ -26,7 +26,7 @@ from perun.data_model.sensor import DeviceType
 log = logging.getLogger(__name__)
 
 
-def processEnergyData(
+def process_energy_data(
     raw_data: RawData,
     start: Number | None = None,
     end: Number | None = None,
@@ -51,35 +51,35 @@ def processEnergyData(
     """
     t_s = raw_data.timesteps.astype("float32")
     t_s *= raw_data.t_md.mag.value / Magnitude.ONE.value
-    magFactor = raw_data.v_md.mag.value / Magnitude.ONE.value
+    mag_factor = raw_data.v_md.mag.value / Magnitude.ONE.value
 
     if raw_data.v_md.unit == Unit.JOULE:
         # If getting energy, transform to power
-        e_J = raw_data.values
-        maxValue = raw_data.v_md.max
+        e_j = raw_data.values
+        max_value = raw_data.v_md.max
         dtype = raw_data.v_md.dtype.name  # type: ignore
 
-        d_energy = np.diff(e_J)
+        d_energy = np.diff(e_j)
 
         if "uint" in dtype:
-            idx = d_energy >= maxValue
+            idx = d_energy >= max_value
             max_dtype = np.iinfo(dtype).max
-            d_energy[idx] = maxValue + d_energy[idx] - max_dtype
+            d_energy[idx] = max_value + d_energy[idx] - max_dtype
         else:
             idx = d_energy <= 0
-            d_energy[idx] = d_energy[idx] + maxValue
+            d_energy[idx] = d_energy[idx] + max_value
 
         d_energy = d_energy.astype("float32")
 
         # Transform the energy series to a power series
-        power_W = d_energy / np.diff(t_s)
-        power_W = np.insert(power_W, 0, power_W[0])
-        power_W *= magFactor
+        power_w = d_energy / np.diff(t_s)
+        power_w = np.insert(power_w, 0, power_w[0])
+        power_w *= mag_factor
 
-        raw_data.alt_values = e_J
+        raw_data.alt_values = e_j
         raw_data.alt_v_md = raw_data.v_md
 
-        raw_data.values = power_W
+        raw_data.values = power_w
         raw_data.v_md = MetricMetaData(
             Unit.WATT,
             Magnitude.ONE,
@@ -90,7 +90,7 @@ def processEnergyData(
         )
 
     elif raw_data.v_md.unit == Unit.WATT:
-        power_W = raw_data.values.astype("float32") * magFactor
+        power_w = raw_data.values.astype("float32") * mag_factor
     else:
         raise ValueError(
             "processEnergyData expects a sensor with unit JOULE or WATT, "
@@ -98,18 +98,18 @@ def processEnergyData(
         )
 
     if start and end:
-        t_s, power_W = getInterpolatedValues(t_s, power_W, start, end)
+        t_s, power_w = get_interpolated_values(t_s, power_w, start, end)
 
-    avg_power_W = np.mean(power_W)
+    avg_power_w = np.mean(power_w)
     if np.__version__[0] == "1":
-        energy_J = np.trapz(power_W, x=t_s)  # ty: ignore[missing-attribute]
+        energy_j = np.trapz(power_w, x=t_s)  # ty: ignore[missing-attribute]
     else:
-        energy_J = np.trapezoid(power_W, x=t_s)
+        energy_j = np.trapezoid(power_w, x=t_s)
 
-    return energy_J, avg_power_W
+    return energy_j, avg_power_w
 
 
-def processIOData(
+def process_io_data(
     raw_data: RawData,
     start: Number | None = None,
     end: Number | None = None,
@@ -119,10 +119,10 @@ def processIOData(
     Network and disk IO sensors report a cumulative byte counter. The raw
     counter values on their own are not very useful, so this function converts
     them into an IO bandwidth (bytes per second) series, in the same spirit as
-    :func:`processEnergyData`, which turns an energy counter into a power
+    :func:`process_energy_data`, which turns an energy counter into a power
     series.
 
-    Just like :func:`processEnergyData`, when the input is a cumulative byte
+    Just like :func:`process_energy_data`, when the input is a cumulative byte
     counter (unit ``BYTE``) this function **mutates** ``raw_data`` in place: the
     original cumulative counter is stored in ``raw_data.alt_values`` /
     ``raw_data.alt_v_md`` and ``raw_data.values`` / ``raw_data.v_md`` are
@@ -148,7 +148,7 @@ def processIOData(
     """
     t_s = raw_data.timesteps.astype("float32")
     t_s *= raw_data.t_md.mag.value / Magnitude.ONE.value
-    magFactor = raw_data.v_md.mag.value / Magnitude.ONE.value
+    mag_factor = raw_data.v_md.mag.value / Magnitude.ONE.value
 
     if raw_data.v_md.unit == Unit.BYTE:
         # Cumulative byte counter -> bytes transferred between samples.
@@ -163,16 +163,16 @@ def processIOData(
         # Transform the cumulative byte series into a bandwidth series. The
         # magnitude factor is applied to the resulting rate, exactly like the
         # energy -> power transformation.
-        bandwidth_Bps = d_bytes / dt
-        bandwidth_Bps = np.insert(bandwidth_Bps, 0, bandwidth_Bps[0])
-        bandwidth_Bps *= magFactor
+        bandwidth_bps = d_bytes / dt
+        bandwidth_bps = np.insert(bandwidth_bps, 0, bandwidth_bps[0])
+        bandwidth_bps *= mag_factor
 
         # Keep the original cumulative counter around, and expose the bandwidth
-        # series as the sensor's main values, mirroring processEnergyData.
+        # series as the sensor's main values, mirroring process_energy_data.
         raw_data.alt_values = bytes_v
         raw_data.alt_v_md = raw_data.v_md
 
-        raw_data.values = bandwidth_Bps
+        raw_data.values = bandwidth_bps
         raw_data.v_md = MetricMetaData(
             Unit.BYTES_PER_SECOND,
             Magnitude.ONE,
@@ -183,30 +183,30 @@ def processIOData(
         )
 
     elif raw_data.v_md.unit == Unit.BYTES_PER_SECOND:
-        bandwidth_Bps = raw_data.values.astype("float32") * magFactor
+        bandwidth_bps = raw_data.values.astype("float32") * mag_factor
     else:
         raise ValueError(
             "processIOData expects a sensor with unit BYTE or BYTES_PER_SECOND, "
             f"got {raw_data.v_md.unit}."
         )
     if start and end:
-        t_s, bandwidth_Bps = getInterpolatedValues(t_s, bandwidth_Bps, start, end)
+        t_s, bandwidth_bps = get_interpolated_values(t_s, bandwidth_bps, start, end)
 
-    avg_bandwidth_Bps = np.mean(bandwidth_Bps)
+    avg_bandwidth_bps = np.mean(bandwidth_bps)
     if np.__version__[0] == "1":
-        total_bytes = np.trapz(bandwidth_Bps, x=t_s)  # ty: ignore[missing-attribute]
+        total_bytes = np.trapz(bandwidth_bps, x=t_s)  # ty: ignore[missing-attribute]
     else:
-        total_bytes = np.trapezoid(bandwidth_Bps, x=t_s)
+        total_bytes = np.trapezoid(bandwidth_bps, x=t_s)
 
-    return total_bytes, avg_bandwidth_Bps
+    return total_bytes, avg_bandwidth_bps
 
 
-def processSensorData(sensorData: DataNode) -> DataNode:
+def process_sensor_data(sensor_data: DataNode) -> DataNode:
     """Calculate metrics based on raw values.
 
     Parameters
     ----------
-    sensorData : DataNode
+    sensor_data : DataNode
         DataNode with raw sensor data.
 
     Returns
@@ -214,20 +214,20 @@ def processSensorData(sensorData: DataNode) -> DataNode:
     DataNode
         DataNode with computed metrics.
     """
-    if sensorData.type == NodeType.SENSOR and sensorData.raw_data:
-        rawData = sensorData.raw_data
+    if sensor_data.type == NodeType.SENSOR and sensor_data.raw_data:
+        raw_data = sensor_data.raw_data
 
-        runtime: float = rawData.timesteps[-1].item()
-        sensorData.metrics[MetricType.RUNTIME] = Metric(
-            MetricType.RUNTIME, runtime, rawData.t_md, AggregateType.MAX
+        runtime: float = raw_data.timesteps[-1].item()
+        sensor_data.metrics[MetricType.RUNTIME] = Metric(
+            MetricType.RUNTIME, runtime, raw_data.t_md, AggregateType.MAX
         )
 
-        if rawData.v_md.unit == Unit.JOULE or rawData.v_md.unit == Unit.WATT:
-            energy_J, power_W = processEnergyData(rawData)
+        if raw_data.v_md.unit == Unit.JOULE or raw_data.v_md.unit == Unit.WATT:
+            energy_j, power_w = process_energy_data(raw_data)
 
-            energyMetric = Metric(
+            energy_metric = Metric(
                 MetricType.ENERGY,
-                energy_J,
+                energy_j,
                 MetricMetaData(
                     Unit.JOULE,
                     Magnitude.ONE,
@@ -238,9 +238,9 @@ def processSensorData(sensorData: DataNode) -> DataNode:
                 ),
                 AggregateType.SUM,
             )
-            powerMetric = Metric(
+            power_metric = Metric(
                 MetricType.POWER,
-                power_W,
+                power_w,
                 MetricMetaData(
                     Unit.WATT,
                     Magnitude.ONE,
@@ -252,73 +252,77 @@ def processSensorData(sensorData: DataNode) -> DataNode:
                 AggregateType.SUM,
             )
 
-            sensorData.metrics[MetricType.ENERGY] = energyMetric
-            sensorData.metrics[MetricType.POWER] = powerMetric
+            sensor_data.metrics[MetricType.ENERGY] = energy_metric
+            sensor_data.metrics[MetricType.POWER] = power_metric
 
-            if sensorData.deviceType == DeviceType.CPU:
-                sensorData.metrics[MetricType.CPU_ENERGY] = energyMetric.copy()
-                sensorData.metrics[MetricType.CPU_ENERGY].type = MetricType.CPU_ENERGY
-                sensorData.metrics[MetricType.CPU_POWER] = powerMetric.copy()
-                sensorData.metrics[MetricType.CPU_POWER].type = MetricType.CPU_POWER
+            if sensor_data.device_type == DeviceType.CPU:
+                sensor_data.metrics[MetricType.CPU_ENERGY] = energy_metric.copy()
+                sensor_data.metrics[MetricType.CPU_ENERGY].type = MetricType.CPU_ENERGY
+                sensor_data.metrics[MetricType.CPU_POWER] = power_metric.copy()
+                sensor_data.metrics[MetricType.CPU_POWER].type = MetricType.CPU_POWER
 
-            elif sensorData.deviceType == DeviceType.GPU:
-                sensorData.metrics[MetricType.GPU_ENERGY] = energyMetric.copy()
-                sensorData.metrics[MetricType.GPU_ENERGY].type = MetricType.GPU_ENERGY
-                sensorData.metrics[MetricType.GPU_POWER] = powerMetric.copy()
-                sensorData.metrics[MetricType.GPU_POWER].type = MetricType.GPU_POWER
+            elif sensor_data.device_type == DeviceType.GPU:
+                sensor_data.metrics[MetricType.GPU_ENERGY] = energy_metric.copy()
+                sensor_data.metrics[MetricType.GPU_ENERGY].type = MetricType.GPU_ENERGY
+                sensor_data.metrics[MetricType.GPU_POWER] = power_metric.copy()
+                sensor_data.metrics[MetricType.GPU_POWER].type = MetricType.GPU_POWER
 
-            elif sensorData.deviceType == DeviceType.RAM:
-                sensorData.metrics[MetricType.DRAM_ENERGY] = energyMetric.copy()
-                sensorData.metrics[MetricType.DRAM_ENERGY].type = MetricType.DRAM_ENERGY
-                sensorData.metrics[MetricType.DRAM_POWER] = powerMetric.copy()
-                sensorData.metrics[MetricType.DRAM_POWER].type = MetricType.DRAM_POWER
+            elif sensor_data.device_type == DeviceType.RAM:
+                sensor_data.metrics[MetricType.DRAM_ENERGY] = energy_metric.copy()
+                sensor_data.metrics[
+                    MetricType.DRAM_ENERGY
+                ].type = MetricType.DRAM_ENERGY
+                sensor_data.metrics[MetricType.DRAM_POWER] = power_metric.copy()
+                sensor_data.metrics[MetricType.DRAM_POWER].type = MetricType.DRAM_POWER
 
-            elif sensorData.deviceType == DeviceType.OTHER:
-                sensorData.metrics[MetricType.OTHER_ENERGY] = energyMetric.copy()
-                sensorData.metrics[
+            elif sensor_data.device_type == DeviceType.OTHER:
+                sensor_data.metrics[MetricType.OTHER_ENERGY] = energy_metric.copy()
+                sensor_data.metrics[
                     MetricType.OTHER_ENERGY
                 ].type = MetricType.OTHER_ENERGY
-                sensorData.metrics[MetricType.OTHER_POWER] = powerMetric.copy()
-                sensorData.metrics[MetricType.OTHER_POWER].type = MetricType.OTHER_POWER
+                sensor_data.metrics[MetricType.OTHER_POWER] = power_metric.copy()
+                sensor_data.metrics[
+                    MetricType.OTHER_POWER
+                ].type = MetricType.OTHER_POWER
 
-        elif rawData.v_md.unit == Unit.PERCENT:
-            if sensorData.deviceType == DeviceType.CPU:
-                metricType = MetricType.CPU_UTIL
-            elif sensorData.deviceType == DeviceType.GPU:
-                metricType = MetricType.GPU_UTIL
+        elif raw_data.v_md.unit == Unit.PERCENT:
+            if sensor_data.device_type == DeviceType.CPU:
+                metric_type = MetricType.CPU_UTIL
+            elif sensor_data.device_type == DeviceType.GPU:
+                metric_type = MetricType.GPU_UTIL
             else:
-                metricType = MetricType.OTHER_UTIL
+                metric_type = MetricType.OTHER_UTIL
 
-            sensorData.metrics[metricType] = Metric(
-                metricType,
-                np.mean(rawData.values),  # type: ignore[arg-type]
-                rawData.v_md,
+            sensor_data.metrics[metric_type] = Metric(
+                metric_type,
+                np.mean(raw_data.values),  # type: ignore[arg-type]
+                raw_data.v_md,
                 AggregateType.MEAN,
             )
-        elif rawData.v_md.unit == Unit.BYTE:
-            bytes_v = rawData.values
+        elif raw_data.v_md.unit == Unit.BYTE:
+            bytes_v = raw_data.values
 
-            if sensorData.deviceType in {DeviceType.NET, DeviceType.DISK}:
+            if sensor_data.device_type in {DeviceType.NET, DeviceType.DISK}:
                 # Network and disk sensors expose a cumulative byte counter.
                 # The raw counter is not very useful on its own, so we report
                 # the IO bandwidth (bytes per second) instead, similar to how
                 # the energy counter is turned into power.
-                if sensorData.deviceType == DeviceType.NET:
-                    metricType = (
+                if sensor_data.device_type == DeviceType.NET:
+                    metric_type = (
                         MetricType.NET_READ
-                        if "READ" in sensorData.id
+                        if "READ" in sensor_data.id
                         else MetricType.NET_WRITE
                     )
                 else:
-                    metricType = (
+                    metric_type = (
                         MetricType.DISK_READ
-                        if "READ" in sensorData.id
+                        if "READ" in sensor_data.id
                         else MetricType.DISK_WRITE
                     )
 
-                _, avg_bandwidth = processIOData(rawData)
+                _, avg_bandwidth = process_io_data(raw_data)
                 result = avg_bandwidth
-                aggType = AggregateType.SUM
+                agg_type = AggregateType.SUM
                 bandwidth_md = MetricMetaData(
                     Unit.BYTES_PER_SECOND,
                     Magnitude.ONE,
@@ -327,43 +331,43 @@ def processSensorData(sensorData: DataNode) -> DataNode:
                     np.finfo("float32").max,
                     np.float32(-1),
                 )
-                sensorData.metrics[metricType] = Metric(
-                    metricType,
+                sensor_data.metrics[metric_type] = Metric(
+                    metric_type,
                     np.float32(result),
                     bandwidth_md,
-                    aggType,
+                    agg_type,
                 )
             else:
-                if sensorData.deviceType == DeviceType.GPU:
-                    metricType = MetricType.GPU_MEM
-                elif sensorData.deviceType == DeviceType.RAM:
-                    metricType = MetricType.DRAM_MEM
+                if sensor_data.device_type == DeviceType.GPU:
+                    metric_type = MetricType.GPU_MEM
+                elif sensor_data.device_type == DeviceType.RAM:
+                    metric_type = MetricType.DRAM_MEM
                 else:
-                    metricType = MetricType.OTHER_MEM
+                    metric_type = MetricType.OTHER_MEM
 
                 result = bytes_v.mean()
-                aggType = AggregateType.SUM
-                sensorData.metrics[metricType] = Metric(
-                    metricType,
-                    result.astype(rawData.v_md.dtype),
-                    rawData.v_md,
-                    aggType,
+                agg_type = AggregateType.SUM
+                sensor_data.metrics[metric_type] = Metric(
+                    metric_type,
+                    result.astype(raw_data.v_md.dtype),
+                    raw_data.v_md,
+                    agg_type,
                 )
 
-        sensorData.processed = True
-    return sensorData
+        sensor_data.processed = True
+    return sensor_data
 
 
-def processDataNode(
-    dataNode: DataNode, perunConfig: ConfigParser, force_process: bool = False
+def process_data_node(
+    data_node: DataNode, perun_config: ConfigParser, force_process: bool = False
 ) -> DataNode:
-    """Recursively calculate metrics on the dataNode tree.
+    """Recursively calculate metrics on the data_node tree.
 
     Parameters
     ----------
-    dataNode : DataNode
+    data_node : DataNode
         Root data node tree.
-    perunConfig : ConfigParser
+    perun_config : ConfigParser
         Perun configuration.
     force_process : bool, optional
         Force recomputation of child node metrics, by default False.
@@ -374,92 +378,92 @@ def processDataNode(
         Data node with computed metrics.
     """
     # Regions
-    if dataNode.regions:
+    if data_node.regions:
         start = datetime.now()
-        unprocessedRegions = []
-        for region in dataNode.regions.values():
+        unprocessed_regions = []
+        for region in data_node.regions.values():
             if not region.processed:
-                addRunAndRuntimeInfoToRegion(region)
+                add_run_and_runtime_info_to_region(region)
                 region.processed = True
-                unprocessedRegions.append(region)
+                unprocessed_regions.append(region)
 
-        processRegionsWithSensorData(unprocessedRegions, dataNode)
+        process_regions_with_sensor_data(unprocessed_regions, data_node)
         duration = datetime.now() - start
         log.info(f"Region processing duration: {duration}")
 
-    aggregatedMetrics: dict[MetricType, list[Metric]] = {}
-    for _, subNode in dataNode.nodes.items():
+    aggregated_metrics: dict[MetricType, list[Metric]] = {}
+    for _, sub_node in data_node.nodes.items():
         # Make sure sub nodes have their metrics ready
-        if not subNode.processed or force_process:
-            if subNode.type == NodeType.SENSOR:
-                subNode = processSensorData(subNode)
+        if not sub_node.processed or force_process:
+            if sub_node.type == NodeType.SENSOR:
+                sub_node = process_sensor_data(sub_node)
             else:
-                subNode = processDataNode(
-                    subNode, perunConfig=perunConfig, force_process=force_process
+                sub_node = process_data_node(
+                    sub_node, perun_config=perun_config, force_process=force_process
                 )
 
-        if dataNode.deviceType in {
+        if data_node.device_type in {
             DeviceType.SYSIO,
             DeviceType.SOCKET,
             DeviceType.OTHER,
         }:
             continue
 
-        if dataNode.type == NodeType.APP:
-            for subSubNode in subNode.nodes.values():
-                for metricType, metric in subSubNode.metrics.items():
+        if data_node.type == NodeType.APP:
+            for sub_sub_node in sub_node.nodes.values():
+                for metric_type, metric in sub_sub_node.metrics.items():
                     if isinstance(metric, Metric):
-                        if metricType in aggregatedMetrics:
-                            aggregatedMetrics[metricType].append(metric)
+                        if metric_type in aggregated_metrics:
+                            aggregated_metrics[metric_type].append(metric)
                         else:
-                            aggregatedMetrics[metricType] = [metric]
+                            aggregated_metrics[metric_type] = [metric]
 
         else:
-            for metricType, metric in subNode.metrics.items():
+            for metric_type, metric in sub_node.metrics.items():
                 if isinstance(metric, Metric):
-                    if metricType in aggregatedMetrics:
-                        aggregatedMetrics[metricType].append(metric)
+                    if metric_type in aggregated_metrics:
+                        aggregated_metrics[metric_type].append(metric)
                     else:
-                        aggregatedMetrics[metricType] = [metric]
+                        aggregated_metrics[metric_type] = [metric]
 
-    for metricType, metrics in aggregatedMetrics.items():
-        aggType = metrics[0].agg
+    for metric_type, metrics in aggregated_metrics.items():
+        agg_type = metrics[0].agg
         metric_md = metrics[0].metric_md
-        if dataNode.type == NodeType.MULTI_RUN or dataNode.type == NodeType.APP:
-            dataNode.metrics[metricType] = Stats.fromMetrics(metrics)
+        if data_node.type == NodeType.MULTI_RUN or data_node.type == NodeType.APP:
+            data_node.metrics[metric_type] = Stats.from_metrics(metrics)
         else:
-            if aggType == AggregateType.MEAN:
-                aggregatedValue = np.array([metric.value for metric in metrics]).mean()
-            elif aggType == AggregateType.MAX:
-                aggregatedValue = np.array([metric.value for metric in metrics]).max()
-            elif aggType == AggregateType.MIN:
-                aggregatedValue = np.array([metric.value for metric in metrics]).min()
+            if agg_type == AggregateType.MEAN:
+                aggregated_value = np.array([metric.value for metric in metrics]).mean()
+            elif agg_type == AggregateType.MAX:
+                aggregated_value = np.array([metric.value for metric in metrics]).max()
+            elif agg_type == AggregateType.MIN:
+                aggregated_value = np.array([metric.value for metric in metrics]).min()
             else:
-                aggregatedValue = np.array([metric.value for metric in metrics]).sum()
+                aggregated_value = np.array([metric.value for metric in metrics]).sum()
 
-            dataNode.metrics[metricType] = Metric(
-                metricType, aggregatedValue, metric_md, aggType
+            data_node.metrics[metric_type] = Metric(
+                metric_type, aggregated_value, metric_md, agg_type
             )
 
     # Apply power overhead to each computational node if there is power data available.
-    if dataNode.type == NodeType.NODE and MetricType.POWER in dataNode.metrics:
-        power_overhead = perunConfig.getfloat("post-processing", "power_overhead")
-        dataNode.metrics[MetricType.POWER].value += power_overhead
-        runtime = dataNode.metrics[MetricType.RUNTIME].value
-        dataNode.metrics[MetricType.ENERGY].value += runtime * power_overhead
+    if data_node.type == NodeType.NODE and MetricType.POWER in data_node.metrics:
+        power_overhead = perun_config.getfloat("post-processing", "power_overhead")
+        data_node.metrics[MetricType.POWER].value += power_overhead
+        runtime = data_node.metrics[MetricType.RUNTIME].value
+        data_node.metrics[MetricType.ENERGY].value += runtime * power_overhead
 
     # If there is energy data, apply PUE, and convert to currency and CO2 emmisions.
-    if dataNode.type == NodeType.RUN and MetricType.ENERGY in dataNode.metrics:
-        pue = perunConfig.getfloat("post-processing", "pue")
-        emissions_factor = perunConfig.getfloat("post-processing", "emissions_factor")
-        price_factor = perunConfig.getfloat("post-processing", "price_factor")
-        total_energy = dataNode.metrics[MetricType.ENERGY].value * pue
-        dataNode.metrics[MetricType.ENERGY].value = total_energy
-        e_kWh = total_energy / (3600 * 1e3)
+    if data_node.type == NodeType.RUN and MetricType.ENERGY in data_node.metrics:
+        pue = perun_config.getfloat("post-processing", "pue")
+        emissions_factor = perun_config.getfloat("post-processing", "emissions_factor")
+        price_factor = perun_config.getfloat("post-processing", "price_factor")
+        total_energy = data_node.metrics[MetricType.ENERGY].value * pue
+        data_node.metrics[MetricType.ENERGY].value = total_energy
+        e_k_wh = total_energy / (3600 * 1e3)
 
-        costMetric = Metric(
+        cost_metric = Metric(
             MetricType.MONEY,
-            e_kWh * price_factor,
+            e_k_wh * price_factor,
             MetricMetaData(
                 Unit.SCALAR,
                 Magnitude.ONE,
@@ -471,9 +475,9 @@ def processDataNode(
             AggregateType.SUM,
         )
 
-        co2Emissions = Metric(
+        co2_emissions = Metric(
             MetricType.CO2,
-            e_kWh * emissions_factor,
+            e_k_wh * emissions_factor,
             MetricMetaData(
                 Unit.GRAM,
                 Magnitude.ONE,
@@ -484,21 +488,23 @@ def processDataNode(
             ),
             AggregateType.SUM,
         )
-        dataNode.metrics[MetricType.MONEY] = costMetric
-        dataNode.metrics[MetricType.CO2] = co2Emissions
+        data_node.metrics[MetricType.MONEY] = cost_metric
+        data_node.metrics[MetricType.CO2] = co2_emissions
 
-    dataNode.processed = True
-    return dataNode
+    data_node.processed = True
+    return data_node
 
 
-def processRegionsWithSensorData(regions: list[Region], dataNode: DataNode) -> None:
+def process_regions_with_sensor_data(
+    regions: list[Region], data_node: DataNode
+) -> None:
     """Complete region information using sensor data found on the data node (in place op).
 
     Parameters
     ----------
     regions : list[Region]
         List of regions that use the same data node.
-    dataNode : DataNode
+    data_node : DataNode
         Data node with sensor data.
     """
     log.debug(f"Processing regions with sensor data: {len(regions)}")
@@ -521,20 +527,20 @@ def processRegionsWithSensorData(regions: list[Region], dataNode: DataNode) -> N
         MetricType.DISK_WRITE: [copy.deepcopy(base_array), False],
     }
 
-    for hostNode in dataNode.nodes.values():
+    for host_node in data_node.nodes.values():
         # Get relevant ranks
-        ranks = hostNode.metadata["mpi_ranks"]
-        for deviceNode in hostNode.nodes.values():
+        ranks = host_node.metadata["mpi_ranks"]
+        for device_node in host_node.nodes.values():
             if (
-                deviceNode.deviceType == DeviceType.CPU
-                or deviceNode.deviceType == DeviceType.GPU
-                or deviceNode.deviceType == DeviceType.RAM
-                or deviceNode.deviceType == DeviceType.NET
-                or deviceNode.deviceType == DeviceType.DISK
+                device_node.device_type == DeviceType.CPU
+                or device_node.device_type == DeviceType.GPU
+                or device_node.device_type == DeviceType.RAM
+                or device_node.device_type == DeviceType.NET
+                or device_node.device_type == DeviceType.DISK
             ):
-                for sensorNode in deviceNode.nodes.values():
-                    if sensorNode.raw_data:
-                        raw_data = sensorNode.raw_data
+                for sensor_node in device_node.nodes.values():
+                    if sensor_node.raw_data:
+                        raw_data = sensor_node.raw_data
                         measuring_unit = raw_data.v_md.unit
                         for region_idx, region in enumerate(regions):
                             for rank in ranks:
@@ -545,22 +551,23 @@ def processRegionsWithSensorData(regions: list[Region], dataNode: DataNode) -> N
                                             measuring_unit == Unit.JOULE
                                             or measuring_unit == Unit.WATT
                                         ):
-                                            _, power_W = processEnergyData(
+                                            _, power_w = process_energy_data(
                                                 raw_data,
                                                 events[i * 2].item(),
                                                 events[i * 2 + 1].item(),
                                             )
                                             region_array_dict[MetricType.POWER][0][  # type: ignore
                                                 region_idx
-                                            ][rank][i] += power_W
+                                            ][rank][i] += power_w
                                             region_array_dict[MetricType.POWER][1] = (
                                                 True
                                             )
                                         elif (
                                             measuring_unit == Unit.PERCENT
-                                            and deviceNode.deviceType == DeviceType.CPU
+                                            and device_node.device_type
+                                            == DeviceType.CPU
                                         ):
-                                            _, values = getInterpolatedValues(
+                                            _, values = get_interpolated_values(
                                                 raw_data.timesteps.astype("float32"),
                                                 raw_data.values,
                                                 events[i * 2].item(),
@@ -576,9 +583,10 @@ def processRegionsWithSensorData(regions: list[Region], dataNode: DataNode) -> N
                                             ] = True
                                         elif (
                                             measuring_unit == Unit.BYTE
-                                            and deviceNode.deviceType == DeviceType.RAM
+                                            and device_node.device_type
+                                            == DeviceType.RAM
                                         ):
-                                            _, values = getInterpolatedValues(
+                                            _, values = get_interpolated_values(
                                                 raw_data.timesteps.astype("float32"),
                                                 raw_data.values,
                                                 events[i * 2].item(),
@@ -594,9 +602,10 @@ def processRegionsWithSensorData(regions: list[Region], dataNode: DataNode) -> N
                                             ] = True
                                         elif (
                                             measuring_unit == Unit.BYTE
-                                            and deviceNode.deviceType == DeviceType.GPU
+                                            and device_node.device_type
+                                            == DeviceType.GPU
                                         ):
-                                            _, values = getInterpolatedValues(
+                                            _, values = get_interpolated_values(
                                                 raw_data.timesteps.astype("float32"),
                                                 raw_data.values,
                                                 events[i * 2].item(),
@@ -611,12 +620,12 @@ def processRegionsWithSensorData(regions: list[Region], dataNode: DataNode) -> N
                                                 True
                                             )
                                         elif measuring_unit == Unit.BYTES_PER_SECOND:
-                                            _, avg_bw = processIOData(
+                                            _, avg_bw = process_io_data(
                                                 raw_data,
                                                 events[i * 2].item(),
                                                 events[i * 2 + 1].item(),
                                             )
-                                            match sensorNode.id.split("_"):
+                                            match sensor_node.id.split("_"):
                                                 case ["NET", "READ", *_]:
                                                     region_array_dict[
                                                         MetricType.NET_READ
@@ -716,7 +725,7 @@ def processRegionsWithSensorData(regions: list[Region], dataNode: DataNode) -> N
             )
 
 
-def addRunAndRuntimeInfoToRegion(region: Region) -> None:
+def add_run_and_runtime_info_to_region(region: Region) -> None:
     """Process run and runtime stats in region objects (in place operation).
 
     Parameters
@@ -771,7 +780,7 @@ def addRunAndRuntimeInfoToRegion(region: Region) -> None:
     )
 
 
-def getInterpolatedValues(
+def get_interpolated_values(
     t: npt.NDArray[np.floating], x: npt.NDArray[np.floating], start: Number, end: Number
 ) -> tuple[npt.NDArray[np.floating], npt.NDArray[np.floating]]:
     """Extract a time range out of a time series, and interpolate the values at the edges.

@@ -15,14 +15,14 @@ from perun.data_model.data import DataNode, NodeType, RawData
 from perun.data_model.measurement_type import Magnitude, MetricMetaData, Number, Unit
 from perun.data_model.sensor import DeviceType, Sensor
 from perun.processing import (
-    processDataNode,
-    processSensorData,
+    process_data_node,
+    process_sensor_data,
 )
 
 log = logging.getLogger(__name__)
 
 
-def prepSensors(
+def prep_sensors(
     backends: dict[str, Backend], l_assigned_sensors: dict[str, tuple]
 ) -> tuple[MetricMetaData, list[Sensor]]:
     """
@@ -41,10 +41,10 @@ def prepSensors(
         A tuple containing the following:
         - timesteps (list[int]): A list of timesteps.
         - t_metadata (MetricMetaData): Metadata for the metrics.
-        - rawValues (list[list[Number]]): A list of raw sensor values.
-        - lSensors (list[Sensor]): A list of sensors.
+        - raw_values (list[list[Number]]): A list of raw sensor values.
+        - l_sensors (list[Sensor]): A list of sensors.
     """
-    lSensors: list[Sensor] = []
+    l_sensors: list[Sensor] = []
     for backend in backends.values():
         sensor_ids = {
             sensor_id
@@ -52,7 +52,7 @@ def prepSensors(
             if sensor_md[0] == backend.id
         }
         if len(sensor_ids) > 0:
-            lSensors += backend.getSensors(sensor_ids)
+            l_sensors += backend.get_sensors(sensor_ids)
 
     t_metadata = MetricMetaData(
         Unit.SECOND,
@@ -63,10 +63,10 @@ def prepSensors(
         np.float32(-1),
     )
 
-    return t_metadata, lSensors
+    return t_metadata, l_sensors
 
 
-def _warnOnSlowRead(delta: float, sampling_period: float, warned: bool) -> bool:
+def _warn_on_slow_read(delta: float, sampling_period: float, warned: bool) -> bool:
     """Warn once if reading the sensors takes longer than the sampling period.
 
     A read that is slower than the configured sampling period means perun cannot
@@ -107,11 +107,11 @@ def _warnOnSlowRead(delta: float, sampling_period: float, warned: bool) -> bool:
     return warned
 
 
-def _monitoringLoop(
-    lSensors: list[Sensor],
+def _monitoring_loop(
+    l_sensors: list[Sensor],
     timesteps: list[int],
-    rawValues: list[list[Number]],
-    stopCondition: Callable[[float], bool],
+    raw_values: list[list[Number]],
+    stop_condition: Callable[[float], bool],
     sampling_period: float,
     callbacks: list[Callable[[dict[str, Number]], None]] = [],
 ) -> None:
@@ -119,32 +119,32 @@ def _monitoringLoop(
     values: dict[str, Number] = {}
     hostname = platform.node()
     warned = False
-    for idx, device in enumerate(lSensors):
+    for idx, device in enumerate(l_sensors):
         value = device.read()
-        rawValues[idx].append(value)
+        raw_values[idx].append(value)
         values[f"{hostname}_{device.id}"] = value
 
     for callback in callbacks:
         callback(values)
 
     delta = (time.perf_counter_ns() - timesteps[-1]) * 1e-9
-    warned = _warnOnSlowRead(delta, sampling_period, warned)
-    while not stopCondition(delta):
+    warned = _warn_on_slow_read(delta, sampling_period, warned)
+    while not stop_condition(delta):
         timesteps.append(time.perf_counter_ns())
-        for idx, device in enumerate(lSensors):
+        for idx, device in enumerate(l_sensors):
             value = device.read()
-            rawValues[idx].append(value)
+            raw_values[idx].append(value)
             values[f"{hostname}_{device.id}"] = value
 
         for callback in callbacks:
             callback(values)
         delta = (time.perf_counter_ns() - timesteps[-1]) * 1e-9
-        warned = _warnOnSlowRead(delta, sampling_period, warned)
+        warned = _warn_on_slow_read(delta, sampling_period, warned)
 
     timesteps.append(time.perf_counter_ns())
-    for idx, device in enumerate(lSensors):
+    for idx, device in enumerate(l_sensors):
         value = device.read()
-        rawValues[idx].append(value)
+        raw_values[idx].append(value)
         values[f"{hostname}_{device.id}"] = value
 
     for callback in callbacks:
@@ -153,12 +153,12 @@ def _monitoringLoop(
     return
 
 
-def createNode(
+def create_node(
     timesteps: list[int],
     t_metadata: MetricMetaData,
-    rawValues: list[list[Number]],
-    lSensors: list[Sensor],
-    perunConfig: ConfigParser,
+    raw_values: list[list[Number]],
+    l_sensors: list[Sensor],
+    perun_config: ConfigParser,
 ) -> DataNode:
     """
     Create a data node from the sensor data.
@@ -169,11 +169,11 @@ def createNode(
         List of timesteps.
     t_metadata : MetricMetaData
         Metadata for the metrics.
-    rawValues : list[list[Number]]
+    raw_values : list[list[Number]]
         List of raw sensor values.
-    lSensors : list[Sensor]
+    l_sensors : list[Sensor]
         A list of sensors.
-    perunConfig : ConfigParser
+    perun_config : ConfigParser
         The perun configuration.
 
     Returns
@@ -181,58 +181,58 @@ def createNode(
     DataNode
         A data node.
     """
-    sensorNodes: dict[DeviceType, list[DataNode]] = {}
+    sensor_nodes: dict[DeviceType, list[DataNode]] = {}
 
     t_s = np.array(timesteps)
     t_s -= t_s[0]
     t_s = t_s.astype("float32")
     t_s *= 1e-9
 
-    for sensor, values in zip(lSensors, rawValues):
-        if sensor.type not in sensorNodes:
-            sensorNodes[sensor.type] = []
+    for sensor, values in zip(l_sensors, raw_values):
+        if sensor.type not in sensor_nodes:
+            sensor_nodes[sensor.type] = []
 
         dn = DataNode(
             id=sensor.id,
             type=NodeType.SENSOR,
             metadata=sensor.metadata,
-            deviceType=sensor.type,
-            raw_data=RawData(t_s, np.array(values), t_metadata, sensor.dataType),
+            device_type=sensor.type,
+            raw_data=RawData(t_s, np.array(values), t_metadata, sensor.data_type),
         )
         # Apply processing to sensor node
-        dn = processSensorData(dn)
-        sensorNodes[sensor.type].append(dn)
+        dn = process_sensor_data(dn)
+        sensor_nodes[sensor.type].append(dn)
 
-    deviceGroupNodes = []
-    for deviceType, sensors in sensorNodes.items():
-        if deviceType != DeviceType.NODE:
+    device_group_nodes = []
+    for device_type, sensors in sensor_nodes.items():
+        if device_type != DeviceType.NODE:
             dn = DataNode(
-                id=deviceType.value,
+                id=device_type.value,
                 type=NodeType.DEVICE_GROUP,
                 metadata={},
                 nodes={sensor.id: sensor for sensor in sensors},
-                deviceType=deviceType,
+                device_type=device_type,
             )
 
-            dn = processDataNode(dn, perunConfig)
-            deviceGroupNodes.append(dn)
+            dn = process_data_node(dn, perun_config)
+            device_group_nodes.append(dn)
         else:
-            deviceGroupNodes.extend(sensors)
+            device_group_nodes.extend(sensors)
 
-    hostNode = DataNode(
+    host_node = DataNode(
         id=platform.node(),
         type=NodeType.NODE,
         metadata={},
-        nodes={node.id: node for node in deviceGroupNodes},
+        nodes={node.id: node for node in device_group_nodes},
     )
-    return hostNode
+    return host_node
 
 
-def perunSubprocess(
+def perun_subprocess(
     queue: Queue,
     rank: int,
     l_assigned_sensors: dict[str, tuple],
-    perunConfig: ConfigParser,
+    perun_config: ConfigParser,
     sp_ready_event: EventClass,
     start_event: EventClass,
     stop_event: EventClass,
@@ -250,7 +250,7 @@ def perunSubprocess(
         Local MPI Rank.
     l_assigned_sensors : dict[str, tuple]
         Local MPI rank sensor configuration.
-    perunConfig : ConfigParser
+    perun_config : ConfigParser
         Global perun configuration.
     sp_ready_event : EventClass
         Indicates monitoring supbrocess is ready, multiprocessing module.
@@ -280,8 +280,8 @@ def perunSubprocess(
     log.info("Subprocess: Initialized backends.")
     (
         t_metadata,
-        lSensors,
-    ) = prepSensors(backends, l_assigned_sensors)
+        l_sensors,
+    ) = prep_sensors(backends, l_assigned_sensors)
 
     # Initializing live callbacks:
     callbacks = []
@@ -291,12 +291,12 @@ def perunSubprocess(
 
     # Reset
     timesteps: list[int] = []
-    rawValues: list[list[Number]] = []
-    for _ in lSensors:
-        rawValues.append([])
+    raw_values: list[list[Number]] = []
+    for _ in l_sensors:
+        raw_values.append([])
     log.debug(f"SP: backends -- {backends}")
     log.debug(f"SP: l_sensor_config -- {l_assigned_sensors}")
-    log.debug(f"Rank {rank}: perunSP lSensors: {lSensors}")
+    log.debug(f"Rank {rank}: perunSP lSensors: {l_sensors}")
 
     # Monitoring process ready
     monitoring = True
@@ -305,10 +305,10 @@ def perunSubprocess(
     while monitoring:
         if start_event.is_set():
             start_event.clear()
-            _monitoringLoop(
-                lSensors,
+            _monitoring_loop(
+                l_sensors,
                 timesteps,
-                rawValues,
+                raw_values,
                 lambda delta: stop_event.wait(sampling_period - delta),
                 sampling_period,
                 callbacks,
@@ -316,22 +316,22 @@ def perunSubprocess(
             stop_event.clear()
 
             log.info(f"Rank {rank}: Subprocess: Stop event received.")
-            hostNode = createNode(
-                timesteps, t_metadata, rawValues, lSensors, perunConfig
+            host_node = create_node(
+                timesteps, t_metadata, raw_values, l_sensors, perun_config
             )
-            log.info(f"Rank {rank}: Subprocess: Created data node: {hostNode}")
+            log.info(f"Rank {rank}: Subprocess: Created data node: {host_node}")
 
-            processDataNode(hostNode, perunConfig)
-            log.info(f"Rank {rank}: Subprocess: Processed data node: {hostNode}")
+            process_data_node(host_node, perun_config)
+            log.info(f"Rank {rank}: Subprocess: Processed data node: {host_node}")
             # This should send a single processed node for the current computational node
-            queue.put(hostNode, block=True)
+            queue.put(host_node, block=True)
             log.info(f"Rank {rank}: Subprocess: Sent data")
 
             # Reset
             timesteps = []
-            rawValues = []
-            for _ in lSensors:
-                rawValues.append([])
+            raw_values = []
+            for _ in l_sensors:
+                raw_values.append([])
         elif close_event.is_set():
             monitoring = False
         else:

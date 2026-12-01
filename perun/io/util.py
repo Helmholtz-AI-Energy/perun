@@ -81,7 +81,9 @@ def dataframe_to_markdown(df: pd.DataFrame, stralign: str = "right") -> str:
     )
 
 
-def getTFactorMag(value: Number, metric_md: MetricMetaData) -> tuple[float, Magnitude]:
+def get_t_factor_mag(
+    value: Number, metric_md: MetricMetaData
+) -> tuple[float, Magnitude]:
     """Get transformation factor and magnitude to improve string formating.
 
     Parameters
@@ -102,14 +104,14 @@ def getTFactorMag(value: Number, metric_md: MetricMetaData) -> tuple[float, Magn
         or metric_md.unit == Unit.BYTE
         or metric_md.unit == Unit.BYTES_PER_SECOND
     ):
-        transformFactor = 1
+        transform_factor = 1
         for mag in reversed(Magnitude):
             if value > mag.value:
-                transformFactor = mag.value
+                transform_factor = mag.value
                 break
 
-        newMag = Magnitude(metric_md.mag.value * transformFactor)
-        return transformFactor, newMag
+        new_mag = Magnitude(metric_md.mag.value * transform_factor)
+        return transform_factor, new_mag
 
     elif metric_md.unit == Unit.PERCENT:
         return 1.0, metric_md.mag
@@ -119,7 +121,7 @@ def getTFactorMag(value: Number, metric_md: MetricMetaData) -> tuple[float, Magn
         return 1.0, metric_md.mag
 
 
-def value2ValueUnitStr(value: Number, metric_md: MetricMetaData) -> str:
+def value2_value_unit_str(value: Number, metric_md: MetricMetaData) -> str:
     """Return a printable representation as [Value:.3f][mag][unit] (e.g. 3.05mV) of the value based on its metric metadata.
 
     Parameters
@@ -134,11 +136,11 @@ def value2ValueUnitStr(value: Number, metric_md: MetricMetaData) -> str:
     str
         String represenation.
     """
-    tfactor, new_mag = getTFactorMag(value, metric_md)
+    tfactor, new_mag = get_t_factor_mag(value, metric_md)
     return f"{value / tfactor:.3f} {new_mag.symbol}{metric_md.unit.value}"
 
 
-def value2MeanStdStr(stats: Stats) -> str:
+def value2_mean_std_str(stats: Stats) -> str:
     """Return a printable representation as [Value:.3f]±[std:.3f][mag][unit] (e.g. 3.05±0.1mV) of the value based on its metric metadata.
 
     Parameters
@@ -151,7 +153,7 @@ def value2MeanStdStr(stats: Stats) -> str:
     str
         String represenation.
     """
-    tfactor, new_mag = getTFactorMag(stats.mean, stats.metric_md)
+    tfactor, new_mag = get_t_factor_mag(stats.mean, stats.metric_md)
     return f"{stats.mean / tfactor:.2f} ± {stats.std / tfactor:.2f} {new_mag.symbol}{stats.metric_md.unit.value}"
 
 
@@ -209,17 +211,17 @@ def _sensor_power_series(raw_data: Any) -> np.ndarray:
 
     from perun.data_model.data import RawData
 
-    # processEnergyData mutates its argument, so operate on a copy.
+    # process_energy_data mutates its argument, so operate on a copy.
     rd: RawData = _copy.deepcopy(raw_data)
     if rd.v_md.unit == Unit.WATT:
         mag_factor = rd.v_md.mag.value / Magnitude.ONE.value
         return cast(np.ndarray, rd.values.astype("float32") * mag_factor)
 
     # JOULE -> derive power via the shared processing routine.
-    from perun.processing import processEnergyData
+    from perun.processing import process_energy_data
 
-    _, _ = processEnergyData(rd)
-    # processEnergyData rewrites rd.values into the power series (Watts).
+    _, _ = process_energy_data(rd)
+    # process_energy_data rewrites rd.values into the power series (Watts).
     return rd.values.astype("float32")
 
 
@@ -260,7 +262,7 @@ def raw_metric_stats(
     def _collect(n: Any) -> None:
         nonlocal result_md
         if n.type == NodeType.SENSOR and n.raw_data is not None:
-            if n.deviceType not in device_types:
+            if n.device_type not in device_types:
                 return
             rd = n.raw_data
             if unit == Unit.WATT:

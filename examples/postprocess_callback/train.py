@@ -43,7 +43,7 @@ def train(data):
         @register_callback
         def perun2mlflow(node):
             mlflow.start_run(active_run.info.run_id)
-            for metricType, metric in node.metrics.items():
+            for metric_type, metric in node.metrics.items():
                 name = f"{metric.type.value}"
                 mlflow.log_metric(name, metric.value)
 

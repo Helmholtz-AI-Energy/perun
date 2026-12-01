@@ -62,7 +62,7 @@ class MetricType(enum.StrEnum):
         return self.value
 
     @classmethod
-    def fromString(cls, value: str) -> Self:
+    def from_string(cls, value: str) -> Self:
         """Create MetricType from string.
 
         Parameters
@@ -97,12 +97,12 @@ class Metric:
     agg: AggregateType
 
     @classmethod
-    def fromDict(cls, metricDict: dict[str, Any]) -> Self:
+    def from_dict(cls, metric_dict: dict[str, Any]) -> Self:
         """Create Metric object from a dictionary.
 
         Parameters
         ----------
-        metricDict : dict[str, Any]
+        metric_dict : dict[str, Any]
             Metric dictionary.
 
         Returns
@@ -111,10 +111,10 @@ class Metric:
             Metric object.
         """
         return cls(
-            MetricType(metricDict["type"]),
-            np.float32(metricDict["value"]),
-            MetricMetaData.fromDict(metricDict["metric_md"]),
-            AggregateType(metricDict["agg"]),
+            MetricType(metric_dict["type"]),
+            np.float32(metric_dict["value"]),
+            MetricMetaData.from_dict(metric_dict["metric_md"]),
+            AggregateType(metric_dict["agg"]),
         )
 
     def copy(self) -> Self:
@@ -146,7 +146,7 @@ class Stats:
     min: Number
 
     @classmethod
-    def fromMetrics(cls, metrics: list[Metric]) -> Self:
+    def from_metrics(cls, metrics: list[Metric]) -> Self:
         """Create stats object from list of metrics with the same type.
 
         Parameters
@@ -205,12 +205,12 @@ class Stats:
         self.mean = n_value
 
     @classmethod
-    def fromDict(cls, statsDict: dict[str, Any]) -> Self:
+    def from_dict(cls, stats_dict: dict[str, Any]) -> Self:
         """Create Stats object from a dictionary.
 
         Parameters
         ----------
-        statsDict : dict[str, Any]
+        stats_dict : dict[str, Any]
             Stats dictionary.
 
         Returns
@@ -219,13 +219,13 @@ class Stats:
             Stats object.
         """
         return cls(
-            MetricType(statsDict["type"]),
-            MetricMetaData.fromDict(statsDict["metric_md"]),
-            statsDict["sum"],
-            statsDict["mean"],
-            statsDict["std"],
-            statsDict["max"],
-            statsDict["min"],
+            MetricType(stats_dict["type"]),
+            MetricMetaData.from_dict(stats_dict["metric_md"]),
+            stats_dict["sum"],
+            stats_dict["mean"],
+            stats_dict["std"],
+            stats_dict["max"],
+            stats_dict["min"],
         )
 
 
@@ -241,12 +241,12 @@ class RawData:
     alt_v_md: MetricMetaData | None = None
 
     @classmethod
-    def fromDict(cls, rawDataDict: dict[str, Any]) -> Self:
+    def from_dict(cls, raw_data_dict: dict[str, Any]) -> Self:
         """Create RawData object from a dictionary.
 
         Parameters
         ----------
-        rawDataDict : Dict
+        raw_data_dict : Dict
             Dictionary with same keys as RawData object.
 
         Returns
@@ -254,20 +254,20 @@ class RawData:
         _type_
             RawData object.
         """
-        t_md = MetricMetaData.fromDict(rawDataDict["t_md"])
-        v_md = MetricMetaData.fromDict(rawDataDict["v_md"])
+        t_md = MetricMetaData.from_dict(raw_data_dict["t_md"])
+        v_md = MetricMetaData.from_dict(raw_data_dict["v_md"])
         alt_v_md = (
-            MetricMetaData.fromDict(rawDataDict["alt_v_md"])
-            if "alt_v_md" in rawDataDict
+            MetricMetaData.from_dict(raw_data_dict["alt_v_md"])
+            if "alt_v_md" in raw_data_dict
             else None
         )
         alt_v_dtype = alt_v_md.dtype if alt_v_md else None
         return cls(
-            timesteps=np.array(rawDataDict["timesteps"], dtype=t_md.dtype),
-            values=np.array(rawDataDict["values"], dtype=t_md.dtype),
+            timesteps=np.array(raw_data_dict["timesteps"], dtype=t_md.dtype),
+            values=np.array(raw_data_dict["values"], dtype=t_md.dtype),
             alt_values=(
-                np.array(rawDataDict["alt_values"], dtype=alt_v_dtype)
-                if "alt_values" in rawDataDict
+                np.array(raw_data_dict["alt_values"], dtype=alt_v_dtype)
+                if "alt_values" in raw_data_dict
                 else None
             ),
             t_md=t_md,
@@ -282,7 +282,7 @@ class LocalRegions:
     def __init__(self) -> None:
         self._regions: dict[str, list[int]] = {}
 
-    def addEvent(self, region_name: str) -> None:
+    def add_event(self, region_name: str) -> None:
         """Mark a new event for the named region.
 
         Parameters
@@ -295,7 +295,7 @@ class LocalRegions:
 
         self._regions[region_name].append(time.perf_counter_ns())
 
-    def isEmpty(self) -> bool:
+    def is_empty(self) -> bool:
         """Check if there are any regions marked.
 
         Returns
@@ -325,7 +325,7 @@ class Region:
     metrics: dict[MetricType, Stats] = dataclasses.field(default_factory=dict)
     processed: bool = False
 
-    def toDict(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Convert regions to a python dictionary.
 
         Returns
@@ -346,12 +346,12 @@ class Region:
         return result
 
     @classmethod
-    def fromDict(cls, regionDictionary: dict[str, Any]) -> Self:
+    def from_dict(cls, region_dictionary: dict[str, Any]) -> Self:
         """Create Regions object from a dictionary.
 
         Parameters
         ----------
-        regionDictionary : dict[str, Any]
+        region_dictionary : dict[str, Any]
             Region dictionary.
 
         Returns
@@ -359,16 +359,16 @@ class Region:
         Region
             Region object.
         """
-        regionObj = cls()
-        regionObj.id = regionDictionary["id"]
-        regionObj.raw_data = regionDictionary["raw_data"]
-        regionObj.processed = regionDictionary["processed"]
-        if regionObj.processed:
-            regionObj.metrics = {
-                MetricType(metric["type"]): Stats.fromDict(metric)
-                for metric in regionDictionary["metrics"]
+        region_obj = cls()
+        region_obj.id = region_dictionary["id"]
+        region_obj.raw_data = region_dictionary["raw_data"]
+        region_obj.processed = region_dictionary["processed"]
+        if region_obj.processed:
+            region_obj.metrics = {
+                MetricType(metric["type"]): Stats.from_dict(metric)
+                for metric in region_dictionary["metrics"]
             }
-        return regionObj
+        return region_obj
 
 
 class DataNode:
@@ -386,7 +386,7 @@ class DataNode:
         Children nodes, by default None.
     metrics : dict[MetricType, Metric | Stats] | None, optional
         Node metrics, by default None.
-    deviceType : DeviceType | None, optional
+    device_type : DeviceType | None, optional
         Node device type, only relevant for leaf nodes, by default None.
     raw_data : RawData | None, optional
         Raw data object, only relevant for leaf nodes, by default None.
@@ -403,7 +403,7 @@ class DataNode:
         metadata: dict[str, Any] = {},
         nodes: dict[str, Any] | None = None,
         metrics: dict[MetricType, Metric | Stats] | None = None,
-        deviceType: DeviceType | None = None,
+        device_type: DeviceType | None = None,
         raw_data: RawData | None = None,
         regions: dict[str, Region] | None = None,
         processed: bool = False,
@@ -414,25 +414,27 @@ class DataNode:
         self.metadata: dict[str, Any] = metadata
         self.nodes: dict[str, Any] = nodes if nodes else {}
         self.metrics: dict[MetricType, Metric | Stats] = metrics if metrics else {}
-        self.deviceType: DeviceType | None = deviceType
+        self.device_type: DeviceType | None = device_type
         self.raw_data: RawData | None = raw_data
         self.regions: dict[str, Region] | None = regions
         self.processed = processed
 
-    def addRegionData(self, localRegions: list[LocalRegions], start_time: int) -> None:
+    def add_region_data(
+        self, local_regions: list[LocalRegions], start_time: int
+    ) -> None:
         """Add region information to to data node.
 
         Parameters
         ----------
-        localRegions : list[LocalRegions]
+        local_regions : list[LocalRegions]
             Gathered local regions from all MPI ranks.
         start_time : int
             'Official' start time of the run.
         """
         self.regions = {}
-        log.debug(f"Local regions: {localRegions}")
-        for rank, l_region in enumerate(localRegions):
-            if not l_region.isEmpty():
+        log.debug(f"Local regions: {local_regions}")
+        for rank, l_region in enumerate(local_regions):
+            if not l_region.is_empty():
                 for region_name, data in l_region._regions.items():
                     if region_name not in self.regions:
                         r = Region()
@@ -445,7 +447,7 @@ class DataNode:
                     t_s *= 1e-9
                     self.regions[region_name].raw_data[rank] = t_s
 
-    def toDict(self, include_raw_data: bool = True) -> dict[str, Any]:
+    def to_dict(self, include_raw_data: bool = True) -> dict[str, Any]:
         """Transform object to dictionary.
 
         Parameters
@@ -458,7 +460,7 @@ class DataNode:
         dict[str, Any]
             Dictionary representation of the node.
         """
-        resultsDict = {
+        results_dict = {
             "id": self.id,
             "type": self.type.value,
             "metadata": self.metadata,
@@ -468,31 +470,31 @@ class DataNode:
             },
             "regions": (
                 {
-                    region_name: region.toDict()
+                    region_name: region.to_dict()
                     for region_name, region in self.regions.items()
                 }
                 if self.regions
                 else None
             ),
-            "deviceType": self.deviceType,
+            "deviceType": self.device_type,
             "processed": self.processed,
         }
-        resultsDict["nodes"] = (
-            {key: value.toDict(include_raw_data) for key, value in self.nodes.items()},
+        results_dict["nodes"] = (
+            {key: value.to_dict(include_raw_data) for key, value in self.nodes.items()},
         )
 
         if include_raw_data and self.raw_data:
-            resultsDict["raw_data"] = dataclasses.asdict(self.raw_data)
+            results_dict["raw_data"] = dataclasses.asdict(self.raw_data)
 
-        return resultsDict
+        return results_dict
 
     @classmethod
-    def fromDict(cls, resultsDict: dict[str, Any]) -> Self:
-        """Create dataNode from python dictionary.
+    def from_dict(cls, results_dict: dict[str, Any]) -> Self:
+        """Create data_node from python dictionary.
 
         Parameters
         ----------
-        resultsDict : Dict
+        results_dict : Dict
             Dictionary with data node attributes.
 
         Returns
@@ -500,38 +502,38 @@ class DataNode:
         _type_
             DataNode object.
         """
-        type = NodeType(resultsDict["type"])
-        newResults = cls(
-            id=resultsDict["id"],
+        type = NodeType(results_dict["type"])
+        new_results = cls(
+            id=results_dict["id"],
             type=type,
-            metadata=resultsDict["metadata"],
+            metadata=results_dict["metadata"],
             nodes={
-                key: DataNode.fromDict(node)
-                for key, node in resultsDict["nodes"].items()
+                key: DataNode.from_dict(node)
+                for key, node in results_dict["nodes"].items()
             },
-            processed=resultsDict["processed"],
+            processed=results_dict["processed"],
         )
-        if "deviceType" in resultsDict:
-            newResults.deviceType = DeviceType(resultsDict["deviceType"])
+        if "deviceType" in results_dict:
+            new_results.device_type = DeviceType(results_dict["deviceType"])
 
-        if "metrics" in resultsDict:
+        if "metrics" in results_dict:
             if type == NodeType.MULTI_RUN:
-                newResults.metrics = {
-                    MetricType(type): Stats.fromDict(metricDict)
-                    for type, metricDict in resultsDict["metrics"].items()
+                new_results.metrics = {
+                    MetricType(type): Stats.from_dict(metric_dict)
+                    for type, metric_dict in results_dict["metrics"].items()
                 }
             else:
-                newResults.metrics = {
-                    MetricType(type): Metric.fromDict(metricDict)
-                    for type, metricDict in resultsDict["metrics"].items()
+                new_results.metrics = {
+                    MetricType(type): Metric.from_dict(metric_dict)
+                    for type, metric_dict in results_dict["metrics"].items()
                 }
-        if "raw_data" in resultsDict:
-            newResults.raw_data = RawData.fromDict(resultsDict["raw_data"])
+        if "raw_data" in results_dict:
+            new_results.raw_data = RawData.from_dict(results_dict["raw_data"])
 
-        if "regions" in resultsDict:
-            newResults.regions = {
-                region_name: Region.fromDict(region_dict)
-                for region_name, region_dict in resultsDict["regions"].items()
+        if "regions" in results_dict:
+            new_results.regions = {
+                region_name: Region.from_dict(region_dict)
+                for region_name, region_dict in results_dict["regions"].items()
             }
 
-        return newResults
+        return new_results

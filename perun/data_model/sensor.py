@@ -31,8 +31,8 @@ class Sensor:
     id: str
     type: DeviceType
     metadata: dict
-    dataType: MetricMetaData
-    measureCallback: Callable[[], Number]
+    data_type: MetricMetaData
+    measure_callback: Callable[[], Number]
 
     def read(self) -> Number:
         """Read value from sensor.
@@ -42,9 +42,9 @@ class Sensor:
         Number
             Current sensor value.
         """
-        return self.measureCallback()
+        return self.measure_callback()
 
-    def toDict(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Return device as a dictionary.
 
         Returns
@@ -56,5 +56,5 @@ class Sensor:
             "id": self.id,
             "type": self.type.value,
             "metadata": self.metadata,
-            "dataType": asdict(self.dataType),
+            "dataType": asdict(self.data_type),
         }

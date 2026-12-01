@@ -5,74 +5,74 @@ import pytest
 from perun.util import (
     MissingDependencyError,
     filter_sensors,
-    increaseIdCounter,
+    increase_id_counter,
     optional_import,
 )
 
 
-def test_increaseIdCounter_no_existing_ids():
+def test_increase_id_counter_no_existing_ids():
     existing = []
-    newId = "test"
-    result = increaseIdCounter(existing, newId)
+    new_id = "test"
+    result = increase_id_counter(existing, new_id)
     assert result == "test"
 
 
-def test_increaseIdCounter_existing_ids_no_match():
+def test_increase_id_counter_existing_ids_no_match():
     existing = ["test_1", "test_2"]
-    newId = "new_test"
-    result = increaseIdCounter(existing, newId)
+    new_id = "new_test"
+    result = increase_id_counter(existing, new_id)
     assert result == "new_test"
 
 
-def test_increaseIdCounter_existing_ids_match():
+def test_increase_id_counter_existing_ids_match():
     existing = ["test", "test_1", "test_2"]
-    newId = "test"
-    result = increaseIdCounter(existing, newId)
+    new_id = "test"
+    result = increase_id_counter(existing, new_id)
     assert result == "test_3"
 
 
-def test_increaseIdCounter_mixed_existing_ids():
+def test_increase_id_counter_mixed_existing_ids():
     existing = ["test", "test_1", "other_test", "test_2"]
-    newId = "test"
-    result = increaseIdCounter(existing, newId)
+    new_id = "test"
+    result = increase_id_counter(existing, new_id)
     assert result == "test_3"
 
 
-def test_increaseIdCounter_no_match_with_suffix():
+def test_increase_id_counter_no_match_with_suffix():
     existing = ["test_1", "test_2", "test_3"]
-    newId = "test_4"
-    result = increaseIdCounter(existing, newId)
+    new_id = "test_4"
+    result = increase_id_counter(existing, new_id)
     assert result == "test_4"
 
 
-def test_increaseIdCounter_existing_ids_with_suffix():
+def test_increase_id_counter_existing_ids_with_suffix():
     existing = ["test_1", "test_2", "test_3"]
-    newId = "test"
-    result = increaseIdCounter(existing, newId)
+    new_id = "test"
+    result = increase_id_counter(existing, new_id)
     assert result == "test_4"
 
 
-def test_increaseIdCounter_existing_ids_with_missing_entries():
+def test_increase_id_counter_existing_ids_with_missing_entries():
     existing = ["test_1", "test", "test_3", "test_10"]
-    newId = "test"
-    result = increaseIdCounter(existing, newId)
+    new_id = "test"
+    result = increase_id_counter(existing, new_id)
     assert result == "test_11"
 
     existing = ["test_10"]
-    newId = "test"
-    result = increaseIdCounter(existing, newId)
+    new_id = "test"
+    result = increase_id_counter(existing, new_id)
     assert result == "test_11"
 
 
-def test_increaseIdCounter_double_suffix():
+def test_increase_id_counter_double_suffix():
     existing = ["test_1", "test_2", "test_3", "test_3_1", "test_3_2"]
-    newId = "test_2"
-    result = increaseIdCounter(existing, newId)
+    new_id = "test_2"
+    result = increase_id_counter(existing, new_id)
     assert result == "test_2_1"
 
     existing = ["test_1", "test_2", "test_3", "test_3_1", "test_3_2"]
-    newId = "test_3"
-    result = increaseIdCounter(existing, newId)
+    new_id = "test_3"
+    result = increase_id_counter(existing, new_id)
     assert result == "test_3_3"
 
 

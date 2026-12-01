@@ -174,7 +174,7 @@ class Singleton(type):
         )
         return instance
 
-    def getInstance(cls) -> Any:
+    def get_instance(cls) -> Any:
         """
         Return an instance of a singleton class if it has already been created.
 
@@ -196,7 +196,7 @@ class Singleton(type):
             )
 
 
-def getRunId(starttime: datetime, run_id: str | None = None) -> str:
+def get_run_id(starttime: datetime, run_id: str | None = None) -> str:
     """
     Return run id based on the configuration object or the current datetime.
 
@@ -227,14 +227,14 @@ def getRunId(starttime: datetime, run_id: str | None = None) -> str:
         return starttime.isoformat()
 
 
-def increaseIdCounter(existing: list[str], newId: str) -> str:
+def increase_id_counter(existing: list[str], new_id: str) -> str:
     """Increase id counter based on number of existing entries with the same id.
 
     Parameters
     ----------
     existing : list[str]
         List of existing ids.
-    newId : str
+    new_id : str
         New id to compare againts.
 
     Returns
@@ -242,7 +242,7 @@ def increaseIdCounter(existing: list[str], newId: str) -> str:
     str
         New id with an added counter if any matches were found.
     """
-    exp = re.compile(r"^" + newId + r"(_\d+)?$")
+    exp = re.compile(r"^" + new_id + r"(_\d+)?$")
     matches: list[re.Match[str]] = [
         m for m in map(exp.match, existing) if m is not None
     ]
@@ -251,9 +251,9 @@ def increaseIdCounter(existing: list[str], newId: str) -> str:
             sorted(map(lambda m: int(m.group(1)[1:]) if m.group(1) else 0, matches))
         )
         highest_idx = existing_idxs[-1]
-        return newId + f"_{highest_idx + 1}"
+        return new_id + f"_{highest_idx + 1}"
     else:
-        return newId
+        return new_id
 
 
 def filter_sensors(
@@ -321,16 +321,16 @@ def filter_sensors(
         backend = sensor[0]
 
         if include_backends:
-            if not matchesOneOf(include_backends, backend):
+            if not matches_one_of(include_backends, backend):
                 continue
         if exclude_backends:
-            if matchesOneOf(exclude_backends, backend):
+            if matches_one_of(exclude_backends, backend):
                 continue
         if include_sensors:
-            if not matchesOneOf(include_sensors, sensor_name):
+            if not matches_one_of(include_sensors, sensor_name):
                 continue
         if exclude_sensors:
-            if matchesOneOf(exclude_sensors, sensor_name):
+            if matches_one_of(exclude_sensors, sensor_name):
                 continue
         filtered_sensors[sensor_name] = sensor
 
@@ -341,7 +341,7 @@ def filter_sensors(
     return filtered_sensors
 
 
-def matchesOneOf(patterns: list[str], string: str) -> bool:
+def matches_one_of(patterns: list[str], string: str) -> bool:
     """Check if a string matches any of the given patterns.
 
     Parameters

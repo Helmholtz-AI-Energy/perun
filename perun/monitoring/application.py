@@ -54,14 +54,14 @@ class Application:
         kwargs: dict[str, Any] = {},
     ):
         self._app = app
-        self._name = self._setName(config)
+        self._name = self._set_name(config)
         self._args = args
         self._kwargs = kwargs
         self._is_binary = is_binary
         if isinstance(app, Path):
             try:
-                with open(app) as scriptFile:
-                    self._scriptFile = scriptFile.read()
+                with open(app) as script_file:
+                    self._scriptFile = script_file.read()
             except FileNotFoundError:
                 log.error(
                     f"perun could not find the file {app}. Please check the path."
@@ -112,7 +112,7 @@ class Application:
         """
         return self._is_binary
 
-    def _setName(self, config: ConfigParser) -> str:
+    def _set_name(self, config: ConfigParser) -> str:
         """
         Return the application name based on the configuration and application path.
 
