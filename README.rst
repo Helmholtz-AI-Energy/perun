@@ -142,6 +142,23 @@ MPI
 
     $ mpirun -n 8 perun monitor path/to/your/script.py
 
+Development
+-----------
+
+The ``Makefile`` wraps the common development tasks. It needs `uv <https://docs.astral.sh/uv/>`_, which creates a
+``.venv`` with Python 3.11 and installs *perun* into it in editable mode with the ``dev`` extras:
+
+.. code:: console
+
+    $ make install     # create .venv and install .[dev]
+    $ make hooks       # install the pre-commit and commit-msg git hooks
+    $ make test        # run the test suite
+    $ make qa          # lint, type check and docstring validation
+    $ make help        # list all targets
+
+Variables can be overridden on the command line, for example ``make test PYTEST_ARGS="-x -k cli"``,
+``make install EXTRAS=dev,nvidia`` or ``make test VENV=.venv-313 PYTHON=3.13``.
+
 Docs
 ----
 
