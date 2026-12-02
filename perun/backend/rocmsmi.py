@@ -43,7 +43,7 @@ class ROCMBackend(Backend):
                 self.amdsmi.amdsmi_get_gpu_device_uuid(handle): handle
                 for handle in device_handles
             }
-            self.devices = self._findSensors()
+            self.devices = self._find_sensors()
         except self.amdsmi.AmdSmiException as e:
             log.error("Could not initialize AMD SMI")
             log.exception(e)
@@ -56,7 +56,7 @@ class ROCMBackend(Backend):
             except Exception as e:
                 log.info(e)
 
-    def _findSensors(self) -> dict[str, tuple]:
+    def _find_sensors(self) -> dict[str, tuple]:
         """Return string ids of visible devices.
 
         Returns
@@ -94,7 +94,7 @@ class ROCMBackend(Backend):
 
         return devices
 
-    def availableSensors(self) -> dict[str, tuple]:
+    def available_sensors(self) -> dict[str, tuple]:
         """Return a dictionary with all available sensors.
 
         Each entry contains the backend id and type of sensor.
@@ -107,12 +107,12 @@ class ROCMBackend(Backend):
         log.debug(f"Available sensors for {self.name} backend: {self.devices}")
         return self.devices
 
-    def getSensors(self, deviceList: set[str]) -> list[Sensor]:
+    def get_sensors(self, device_list: set[str]) -> list[Sensor]:
         """Gather sensor object based on a set of device ids.
 
         Parameters
         ----------
-        deviceList : set[str]
+        device_list : set[str]
             Set containing divice ids.
 
         Returns
@@ -122,17 +122,17 @@ class ROCMBackend(Backend):
         """
         devices = []
 
-        for deviceStr in deviceList:
-            id_type = deviceStr.split(":")[1]
+        for device_str in device_list:
+            id_type = device_str.split(":")[1]
             id, measurement_type = id_type.split("_")
 
             if measurement_type == "POWER":
-                devices.append(self._getPowerSensor(id))
+                devices.append(self._get_power_sensor(id))
             elif measurement_type == "MEM":
-                devices.append(self._getMemSensor(id))
+                devices.append(self._get_mem_sensor(id))
         return devices
 
-    def _getPowerSensor(self, d_uuid: str) -> Sensor:
+    def _get_power_sensor(self, d_uuid: str) -> Sensor:
         d_handle = self._uuid_map[d_uuid]
         log.debug(f"Setting up device {d_uuid}")
         board_info = self.amdsmi.amdsmi_get_gpu_board_info(d_handle)
@@ -161,10 +161,10 @@ class ROCMBackend(Backend):
             device_type,
             device_metadata,
             data_type,
-            self._getPowerCallback(d_uuid),
+            self._get_power_callback(d_uuid),
         )
 
-    def _getPowerCallback(self, d_uuid: str) -> Callable[[], Number]:
+    def _get_power_callback(self, d_uuid: str) -> Callable[[], Number]:
         handle = self._uuid_map[d_uuid]
 
         def func() -> Number:
@@ -178,7 +178,7 @@ class ROCMBackend(Backend):
 
         return func
 
-    def _getMemSensor(self, d_uuid: str) -> Sensor:
+    def _get_mem_sensor(self, d_uuid: str) -> Sensor:
         d_handle = self._uuid_map[d_uuid]
         log.debug(f"Setting up device {d_uuid}")
         board_info = self.amdsmi.amdsmi_get_gpu_board_info(d_handle)
@@ -209,10 +209,10 @@ class ROCMBackend(Backend):
             device_type,
             device_metadata,
             data_type,
-            self._getMemCallback(d_uuid),
+            self._get_mem_callback(d_uuid),
         )
 
-    def _getMemCallback(self, d_uuid: str) -> Callable[[], Number]:
+    def _get_mem_callback(self, d_uuid: str) -> Callable[[], Number]:
         handle = self._uuid_map[d_uuid]
 
         def func() -> Number:

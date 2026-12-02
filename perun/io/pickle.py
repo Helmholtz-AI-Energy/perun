@@ -5,12 +5,12 @@ import pickle
 from perun.data_model.data import DataNode
 
 
-def exportPickle(dataNode: DataNode) -> bytes:
+def export_pickle(data_node: DataNode) -> bytes:
     """Export data node to pickle file.
 
     Parameters
     ----------
-    dataNode : DataNode
+    data_node : DataNode
         Data Node.
 
     Returns
@@ -18,15 +18,15 @@ def exportPickle(dataNode: DataNode) -> bytes:
     bytes
         Binary data to write to file.
     """
-    return pickle.dumps(dataNode)
+    return pickle.dumps(data_node)
 
 
-def importPickle(pickleData: bytes) -> DataNode:
+def import_pickle(pickle_data: bytes) -> DataNode:
     """Import DataNode from pickled data file.
 
     Parameters
     ----------
-    pickleData : bytes
+    pickle_data : bytes
         Binary Data.
 
     Returns
@@ -34,7 +34,7 @@ def importPickle(pickleData: bytes) -> DataNode:
     DataNode
         DataNode.
     """
-    obj = pickle.loads(pickleData)
+    obj = pickle.loads(pickle_data)
     if isinstance(obj, DataNode):
         return obj
     else:

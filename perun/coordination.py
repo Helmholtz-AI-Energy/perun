@@ -7,7 +7,7 @@ from perun.comm import Comm
 log = logging.getLogger(__name__)
 
 
-def getHostRankDict(comm: Comm, hostname: str) -> dict[str, list[int]]:
+def get_host_rank_dict(comm: Comm, hostname: str) -> dict[str, list[int]]:
     """Return a dictionary with all the host names with each MPI rank in them.
 
     Parameters
@@ -22,20 +22,20 @@ def getHostRankDict(comm: Comm, hostname: str) -> dict[str, list[int]]:
     dict[str, list[int]]
         Global host and mpi ranks dictionary.
     """
-    rank = comm.Get_rank()
+    rank = comm.get_rank()
 
-    gHostRank: list[tuple[str, int]] = comm.allgather((hostname, rank))
-    hostRankDict: dict[str, list[int]] = {}
-    for h, r in gHostRank:
-        if h in hostRankDict:
-            hostRankDict[h].append(r)
+    g_host_rank: list[tuple[str, int]] = comm.allgather((hostname, rank))
+    host_rank_dict: dict[str, list[int]] = {}
+    for h, r in g_host_rank:
+        if h in host_rank_dict:
+            host_rank_dict[h].append(r)
         else:
-            hostRankDict[h] = [r]
+            host_rank_dict[h] = [r]
 
-    return hostRankDict
+    return host_rank_dict
 
 
-def assignSensors(
+def assign_sensors(
     host_rank_dict: dict[str, list[int]],
     g_available_sensors: list[dict[str, tuple]],
 ) -> list[dict[str, tuple]]:
@@ -57,10 +57,10 @@ def assignSensors(
         {} for _ in range(len(g_available_sensors))
     ]
     for _, ranks in host_rank_dict.items():
-        firstRank = sorted(ranks)[0]
+        first_rank = sorted(ranks)[0]
         merged_sensors: dict[str, tuple] = {}
         for rank in ranks:
             merged_sensors.update(g_available_sensors[rank])
 
-        g_assigned_sensors[firstRank] = merged_sensors
+        g_assigned_sensors[first_rank] = merged_sensors
     return g_assigned_sensors

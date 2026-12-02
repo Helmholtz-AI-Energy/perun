@@ -11,9 +11,9 @@ from perun.io.text_report import sensors_table
 
 
 def test_no_subcommand():
-    processOut = subprocess.run(["perun"], capture_output=True, text=True, timeout=10)
-    expectedResult = _get_arg_parser().format_help()
-    assert processOut.stdout == expectedResult
+    process_out = subprocess.run(["perun"], capture_output=True, text=True, timeout=10)
+    expected_result = _get_arg_parser().format_help()
+    assert process_out.stdout == expected_result
 
 
 @pytest.mark.parametrize(
@@ -28,14 +28,14 @@ def test_no_subcommand():
 def test_sensors_command(flag, by_rank, perun: Perun, tmp_path: Path):
     # Run from an isolated working directory so a local ``.perun.ini`` (e.g. the
     # one shipped in the repository root) does not alter the assigned sensors.
-    processOut = subprocess.run(
+    process_out = subprocess.run(
         ["perun", "sensors"] + flag,
         capture_output=True,
         text=True,
         timeout=10,
         cwd=tmp_path,
     ).stdout.rstrip()
-    expectedResult = sensors_table(
+    expected_result = sensors_table(
         (
             perun.g_available_sensors
             if flag[0] != "--active"
@@ -43,90 +43,90 @@ def test_sensors_command(flag, by_rank, perun: Perun, tmp_path: Path):
         ),
         by_rank=by_rank,
     ).rstrip()
-    assert processOut == expectedResult
+    assert process_out == expected_result
 
 
-def test_showconf_command(defaultConfig: configparser.ConfigParser, tmp_path: Path):
+def test_showconf_command(default_config: configparser.ConfigParser, tmp_path: Path):
     # 1) Are the outputs the same?
     # Run from an isolated working directory so a local ``.perun.ini`` (e.g. the
     # one shipped in the repository root) does not override the defaults.
-    processorOut = subprocess.run(
+    processor_out = subprocess.run(
         ["perun", "showconf"], capture_output=True, text=True, cwd=tmp_path
     ).stdout
     parser = configparser.ConfigParser(allow_no_value=True)
-    parser.read_string(processorOut)
-    assert parser == defaultConfig
+    parser.read_string(processor_out)
+    assert parser == default_config
 
 
 def test_showconf_command_with_cli_args(
-    defaultConfig: configparser.ConfigParser, tmp_path: Path
+    default_config: configparser.ConfigParser, tmp_path: Path
 ):
     # 2) Are cli arguments correctly set?
-    processorOut = subprocess.run(
+    processor_out = subprocess.run(
         ["perun", "--log_lvl", "ERROR", "showconf"],
         capture_output=True,
         text=True,
         cwd=tmp_path,
     ).stdout
     parser = configparser.ConfigParser(allow_no_value=True)
-    parser.read_string(processorOut)
-    defaultConfig.set("debug", "log_lvl", "ERROR")
-    assert parser == defaultConfig
+    parser.read_string(processor_out)
+    default_config.set("debug", "log_lvl", "ERROR")
+    assert parser == default_config
 
 
 def test_showconf_command_with_conf_file(
-    defaultConfig: configparser.ConfigParser, tmp_path: Path
+    default_config: configparser.ConfigParser, tmp_path: Path
 ):
     # 3) Are files read correctly?
-    confPath = tmp_path / ".perun.ini"
-    defaultConfig.set("monitor", "sampling_period", "2")
-    with open(confPath, "w+") as configFile:
-        defaultConfig.write(configFile)
+    conf_path = tmp_path / ".perun.ini"
+    default_config.set("monitor", "sampling_period", "2")
+    with open(conf_path, "w+") as config_file:
+        default_config.write(config_file)
 
-    processorOut = subprocess.run(
-        ["perun", "--configuration", str(confPath), "showconf"],
+    processor_out = subprocess.run(
+        ["perun", "--configuration", str(conf_path), "showconf"],
         capture_output=True,
         text=True,
         cwd=tmp_path,
     ).stdout
     parser = configparser.ConfigParser(allow_no_value=True)
-    parser.read_string(processorOut)
+    parser.read_string(processor_out)
     assert parser.get("monitor", "sampling_period") == "2"
-    assert parser == defaultConfig
+    assert parser == default_config
 
 
 def test_showconf_command_with_default(
-    defaultConfig: configparser.ConfigParser, tmp_path: Path
+    default_config: configparser.ConfigParser, tmp_path: Path
 ):
     # 4) Does default ignore everything?
-    confPath = tmp_path / ".perun.ini"
-    defaultConfig.set("monitor", "sampling_period", "2")
-    with open(confPath, "w+") as configFile:
-        defaultConfig.write(configFile)
+    conf_path = tmp_path / ".perun.ini"
+    default_config.set("monitor", "sampling_period", "2")
+    with open(conf_path, "w+") as config_file:
+        default_config.write(config_file)
 
-    processorOut = subprocess.run(
-        ["perun", "--log_lvl", "ERROR", "--configuration", str(confPath), "showconf"],
+    processor_out = subprocess.run(
+        ["perun", "--log_lvl", "ERROR", "--configuration", str(conf_path), "showconf"],
         capture_output=True,
         text=True,
         cwd=tmp_path,
     ).stdout
-    print(processorOut)
+    print(processor_out)
     parser = configparser.ConfigParser(allow_no_value=True)
-    parser.read_string(processorOut)
-    assert defaultConfig.get("monitor", "sampling_period") == "2"
-    assert defaultConfig.get("debug", "log_lvl") == "WARNING"
+    parser.read_string(processor_out)
+    assert default_config.get("monitor", "sampling_period") == "2"
+    assert default_config.get("debug", "log_lvl") == "WARNING"
     assert parser.get("monitor", "sampling_period") == "2"
     assert parser.get("debug", "log_lvl") == "ERROR"
-    assert parser != defaultConfig
+    assert parser != default_config
 
-    defaultConfig.set("monitor", "sampling_period", "1")
-    processorOut = subprocess.run(
+    default_config.set("monitor", "sampling_period", "1")
+    processor_out = subprocess.run(
         [
             "perun",
             "--log_lvl",
             "ERROR",
             "--configuration",
-            str(confPath),
+            str(conf_path),
             "showconf",
             "--default",
         ],
@@ -134,112 +134,114 @@ def test_showconf_command_with_default(
         text=True,
         cwd=tmp_path,
     ).stdout
-    print(processorOut)
+    print(processor_out)
     parser = configparser.ConfigParser(allow_no_value=True)
-    parser.read_string(processorOut)
+    parser.read_string(processor_out)
 
-    assert defaultConfig.get("monitor", "sampling_period") == "1"
-    assert defaultConfig.get("debug", "log_lvl") == "WARNING"
+    assert default_config.get("monitor", "sampling_period") == "1"
+    assert default_config.get("debug", "log_lvl") == "WARNING"
     assert parser.get("debug", "log_lvl") == "WARNING"
     assert parser.get("monitor", "sampling_period") == "1"
-    assert parser == defaultConfig
+    assert parser == default_config
 
 
 def test_metadata_command(perun: Perun):
-    processorOut = subprocess.run(
+    processor_out = subprocess.run(
         ["perun", "metadata"], capture_output=True, text=True, timeout=10
     ).stdout
-    metadataJson = json.loads(processorOut)
+    metadata_json = json.loads(processor_out)
     for host in perun.host_rank.keys():
-        assert host in metadataJson
+        assert host in metadata_json
 
 
 def test_monitor_command(tmp_path: Path):
     # Test Monitor
-    testFilePath = tmp_path / "idle.py"
-    with open(testFilePath, "w+") as testFile:
-        testFile.write("import time\n\ntime.sleep(10)")
+    test_file_path = tmp_path / "idle.py"
+    with open(test_file_path, "w+") as test_file:
+        test_file.write("import time\n\ntime.sleep(10)")
 
-    resultsPath = tmp_path / "results"
-
-    subprocess.run(
-        f"perun monitor --data_out {resultsPath} {testFilePath}".split(" "), timeout=20
-    )
-
-    # Expected files, hdf5 file and a text file with a date
-    # Are the files in the correct folder
-    resultFiles = list(resultsPath.iterdir())
-    assert len(resultFiles) == 2
-    assert resultsPath / "idle.hdf5" in resultFiles
-    assert (resultsPath / "idle.hdf5").is_file()
-
-    resultFiles.remove(resultsPath / "idle.hdf5")
-    textFile = resultFiles.pop()
-    assert textFile.is_file()
-    assert textFile.suffix == ".txt"
-
-
-def test_monitor_binary_command(tmp_path: Path):
-    # Test Monitor
-    resultsPath = tmp_path / "results"
+    results_path = tmp_path / "results"
 
     subprocess.run(
-        f"perun monitor --data_out {resultsPath} --binary sleep 10".split(" "),
+        f"perun monitor --data_out {results_path} {test_file_path}".split(" "),
         timeout=20,
     )
 
     # Expected files, hdf5 file and a text file with a date
     # Are the files in the correct folder
-    resultFiles = list(resultsPath.iterdir())
-    assert len(resultFiles) == 2
-    assert resultsPath / "sleep.hdf5" in resultFiles
-    assert (resultsPath / "sleep.hdf5").is_file()
+    result_files = list(results_path.iterdir())
+    assert len(result_files) == 2
+    assert results_path / "idle.hdf5" in result_files
+    assert (results_path / "idle.hdf5").is_file()
 
-    resultFiles.remove(resultsPath / "sleep.hdf5")
-    textFile = resultFiles.pop()
-    assert textFile.is_file()
-    assert textFile.suffix == ".txt"
+    result_files.remove(results_path / "idle.hdf5")
+    text_file = result_files.pop()
+    assert text_file.is_file()
+    assert text_file.suffix == ".txt"
+
+
+def test_monitor_binary_command(tmp_path: Path):
+    # Test Monitor
+    results_path = tmp_path / "results"
+
+    subprocess.run(
+        f"perun monitor --data_out {results_path} --binary sleep 10".split(" "),
+        timeout=20,
+    )
+
+    # Expected files, hdf5 file and a text file with a date
+    # Are the files in the correct folder
+    result_files = list(results_path.iterdir())
+    assert len(result_files) == 2
+    assert results_path / "sleep.hdf5" in result_files
+    assert (results_path / "sleep.hdf5").is_file()
+
+    result_files.remove(results_path / "sleep.hdf5")
+    text_file = result_files.pop()
+    assert text_file.is_file()
+    assert text_file.suffix == ".txt"
 
 
 @pytest.mark.parametrize(
     "format,suffix", [("json", "json"), ("csv", "csv"), ("pickle", "pkl")]
 )
 def test_export_command(format: str, suffix: str, tmp_path: Path):
-    testFilePath = tmp_path / "idle.py"
-    with open(testFilePath, "w+") as testFile:
-        testFile.write("import time\n\ntime.sleep(10)")
+    test_file_path = tmp_path / "idle.py"
+    with open(test_file_path, "w+") as test_file:
+        test_file.write("import time\n\ntime.sleep(10)")
 
-    resultsPath = tmp_path / "results"
+    results_path = tmp_path / "results"
     subprocess.run(
-        f"perun monitor --data_out {resultsPath} {testFilePath}".split(" "), timeout=20
+        f"perun monitor --data_out {results_path} {test_file_path}".split(" "),
+        timeout=20,
     )
 
     # Expected files, hdf5 file and a text file, and a csv file
     # Are the files in the correct folder
-    resultFiles = list(resultsPath.iterdir())
-    assert len(resultFiles) == 2
-    assert resultsPath / "idle.hdf5" in resultFiles
+    result_files = list(results_path.iterdir())
+    assert len(result_files) == 2
+    assert results_path / "idle.hdf5" in result_files
 
-    resultFiles.remove(resultsPath / "idle.hdf5")
-    textFile = resultFiles.pop()
-    assert textFile.is_file()
-    assert textFile.suffix == ".txt"
+    result_files.remove(results_path / "idle.hdf5")
+    text_file = result_files.pop()
+    assert text_file.is_file()
+    assert text_file.suffix == ".txt"
 
     # Test export
     subprocess.run(
-        f"perun export {resultsPath / 'idle.hdf5'} {format}".split(" "), timeout=10
+        f"perun export {results_path / 'idle.hdf5'} {format}".split(" "), timeout=10
     )
-    resultFiles = list(resultsPath.iterdir())
-    assert len(resultFiles) == 3
-    assert resultsPath / "idle.hdf5" in resultFiles
-    assert textFile in resultFiles
+    result_files = list(results_path.iterdir())
+    assert len(result_files) == 3
+    assert results_path / "idle.hdf5" in result_files
+    assert text_file in result_files
 
-    resultFiles.remove(resultsPath / "idle.hdf5")
-    resultFiles.remove(textFile)
+    result_files.remove(results_path / "idle.hdf5")
+    result_files.remove(text_file)
 
-    exportedFile = resultFiles.pop()
-    assert exportedFile.is_file()
-    assert exportedFile.suffix == f".{suffix}"
+    exported_file = result_files.pop()
+    assert exported_file.is_file()
+    assert exported_file.suffix == f".{suffix}"
 
 
 @pytest.mark.parametrize(
@@ -303,9 +305,9 @@ def test_resolve_clearable_value(value, expected):
 def test_monitor_clears_default_excluded_sensors(tmp_path: Path):
     # Passing an empty exclude list should clear the default excluded sensors,
     # allowing the excluded psutil sensors to be monitored again.
-    testFilePath = tmp_path / "idle.py"
-    testFilePath.write_text("import time\n\ntime.sleep(1)")
-    resultsPath = tmp_path / "results"
+    test_file_path = tmp_path / "idle.py"
+    test_file_path.write_text("import time\n\ntime.sleep(1)")
+    results_path = tmp_path / "results"
 
     # Run from an isolated working directory so a local ``.perun.ini`` does not
     # interfere with the default exclude list being tested here.
@@ -314,14 +316,14 @@ def test_monitor_clears_default_excluded_sensors(tmp_path: Path):
             "perun",
             "monitor",
             "--data-out",
-            str(resultsPath),
+            str(results_path),
             "--exclude-sensors",
             "none",
-            str(testFilePath),
+            str(test_file_path),
         ],
         timeout=30,
         cwd=tmp_path,
     )
 
-    resultFiles = list(resultsPath.iterdir())
-    assert (resultsPath / "idle.hdf5") in resultFiles
+    result_files = list(results_path.iterdir())
+    assert (results_path / "idle.hdf5") in result_files

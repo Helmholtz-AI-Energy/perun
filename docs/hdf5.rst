@@ -196,9 +196,9 @@ than flat tables, you can re-import the tree:
 .. code-block:: python
 
     from pathlib import Path
-    from perun.io.io import importFrom, IOFormat
+    from perun.io.io import import_from, IOFormat
 
-    data = importFrom(Path("my_app.hdf5"), IOFormat.HDF5)
+    data = import_from(Path("my_app.hdf5"), IOFormat.HDF5)
     print(data.id, data.metrics.keys())
 
 See :ref:`data` for a description of the ``DataNode`` structure returned here.

@@ -68,7 +68,7 @@ class Magnitude(float, enum.Enum):
     TERA = 1e12
 
     @classmethod
-    def fromSymbol(cls, symbol: str) -> Self:
+    def from_symbol(cls, symbol: str) -> Self:
         """Create a Magniture objet from a magnigure symbol.
 
         Parameters
@@ -121,12 +121,12 @@ class MetricMetaData:
     fill: Number
 
     @classmethod
-    def fromDict(cls, mdDict: dict[str, Any]) -> Self:
+    def from_dict(cls, md_dict: dict[str, Any]) -> Self:
         """Create MetricMetadata from a dictionary.
 
         Parameters
         ----------
-        mdDict : dict[str, Any]
+        md_dict : dict[str, Any]
             Metric metadata dictionary.
 
         Returns
@@ -134,14 +134,14 @@ class MetricMetaData:
         MetricMetaData
             Metric metadata object.
         """
-        dtype = np.dtype(mdDict["dtype"])
+        dtype = np.dtype(md_dict["dtype"])
         return cls(
-            Unit(mdDict["unit"]),
-            Magnitude(mdDict["mag"]),
+            Unit(md_dict["unit"]),
+            Magnitude(md_dict["mag"]),
             dtype,
-            dtype.type(mdDict["min"]),
-            dtype.type(mdDict["max"]),
-            dtype.type(mdDict["fill"]),
+            dtype.type(md_dict["min"]),
+            dtype.type(md_dict["max"]),
+            dtype.type(md_dict["fill"]),
         )
 
     def copy(self) -> Self:

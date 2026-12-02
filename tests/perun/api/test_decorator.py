@@ -10,27 +10,27 @@ def test_perun_decorator_cli(tmp_path: Path):
     # Test case for perun decorator
     # Add your test logic here
 
-    testFilePath = Path("./tests/scripts/sleep_decorated.py")
-    resultsPath = tmp_path / "results/"
-    resultsPath.mkdir()
+    test_file_path = Path("./tests/scripts/sleep_decorated.py")
+    results_path = tmp_path / "results/"
+    results_path.mkdir()
 
     subprocess.run(
-        f"python {testFilePath}".split(" "),
+        f"python {test_file_path}".split(" "),
         timeout=20,
-        env={**os.environ, "PERUN_DATA_OUT": str(resultsPath)},
+        env={**os.environ, "PERUN_DATA_OUT": str(results_path)},
     )
 
     # Expected files, hdf5 file and a text file with a date
     # Are the files in the correct folder
-    resultFiles = list(resultsPath.iterdir())
-    assert len(resultFiles) == 2
-    assert resultsPath / "sleep.hdf5" in resultFiles
-    assert (resultsPath / "sleep.hdf5").is_file()
+    result_files = list(results_path.iterdir())
+    assert len(result_files) == 2
+    assert results_path / "sleep.hdf5" in result_files
+    assert (results_path / "sleep.hdf5").is_file()
 
-    resultFiles.remove(resultsPath / "sleep.hdf5")
-    textFile = resultFiles.pop()
-    assert textFile.is_file()
-    assert textFile.suffix == ".txt"
+    result_files.remove(results_path / "sleep.hdf5")
+    text_file = result_files.pop()
+    assert text_file.is_file()
+    assert text_file.suffix == ".txt"
 
 
 def test_perun_decorator(tmp_path: Path, setup_cleanup: None):
@@ -45,15 +45,15 @@ def test_perun_decorator(tmp_path: Path, setup_cleanup: None):
 
     # Expected files, hdf5 file and a text file with a date
     # Are the files in the correct folder
-    resultFiles = list(results_path.iterdir())
-    assert len(resultFiles) == 2
-    assert results_path / "perun_sleep.hdf5" in resultFiles
+    result_files = list(results_path.iterdir())
+    assert len(result_files) == 2
+    assert results_path / "perun_sleep.hdf5" in result_files
     assert (results_path / "perun_sleep.hdf5").is_file()
 
-    resultFiles.remove(results_path / "perun_sleep.hdf5")
-    textFile = resultFiles.pop()
-    assert textFile.is_file()
-    assert textFile.suffix == ".txt"
+    result_files.remove(results_path / "perun_sleep.hdf5")
+    text_file = result_files.pop()
+    assert text_file.is_file()
+    assert text_file.suffix == ".txt"
 
 
 def test_monitor_decorator(tmp_path: Path, setup_cleanup: None):
@@ -72,12 +72,12 @@ def test_monitor_decorator(tmp_path: Path, setup_cleanup: None):
 
     # Expected files, hdf5 file and a text file with a date
     # Are the files in the correct folder
-    resultFiles = list(results_path.iterdir())
-    assert len(resultFiles) == 2
-    assert results_path / "perun_sleep.hdf5" in resultFiles
+    result_files = list(results_path.iterdir())
+    assert len(result_files) == 2
+    assert results_path / "perun_sleep.hdf5" in result_files
     assert (results_path / "perun_sleep.hdf5").is_file()
 
-    resultFiles.remove(results_path / "perun_sleep.hdf5")
-    textFile = resultFiles.pop()
-    assert textFile.is_file()
-    assert textFile.suffix == ".txt"
+    result_files.remove(results_path / "perun_sleep.hdf5")
+    text_file = result_files.pop()
+    assert text_file.is_file()
+    assert text_file.suffix == ".txt"

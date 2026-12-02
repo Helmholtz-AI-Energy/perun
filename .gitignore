@@ -137,3 +137,5 @@ examples/data
 examples/**/perun_results
 perun_results
 docs/autoapi
+.claude
+.ruff_cache

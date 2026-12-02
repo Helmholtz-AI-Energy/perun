@@ -17,19 +17,19 @@ from perun.io.io import IOFormat
     ],
 )
 def test_from_suffix_valid(suffix, expected):
-    assert IOFormat.fromSuffix(suffix) == expected
+    assert IOFormat.from_suffix(suffix) == expected
 
 
 def test_from_suffix_invalid():
     with pytest.raises(ValueError):
-        IOFormat.fromSuffix("not_a_format")
+        IOFormat.from_suffix("not_a_format")
 
 
 def test_from_suffix_is_exact_not_substring():
     """A suffix like ``txt`` must not accidentally match unrelated formats."""
     # "t" is a substring of several suffixes; ensure it does not resolve.
     with pytest.raises(ValueError):
-        IOFormat.fromSuffix("t")
+        IOFormat.from_suffix("t")
 
 
 def test_suffix_roundtrip():

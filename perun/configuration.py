@@ -63,28 +63,28 @@ _default_config: Mapping[str, Mapping[str, Any]] = {
 config: configparser.ConfigParser = configparser.ConfigParser(allow_no_value=True)
 config.read_dict(_default_config)
 
-globalConfigPath = Path.home() / ".config/perun.ini"
-if globalConfigPath.exists() and globalConfigPath.is_file():
-    config.read(globalConfigPath)
+global_config_path = Path.home() / ".config/perun.ini"
+if global_config_path.exists() and global_config_path.is_file():
+    config.read(global_config_path)
 
-localConfigPath = Path.cwd() / ".perun.ini"
-if localConfigPath.exists() and localConfigPath.is_file():
-    config.read(localConfigPath)
+local_config_path = Path.cwd() / ".perun.ini"
+if local_config_path.exists() and local_config_path.is_file():
+    config.read(local_config_path)
 
 
 def read_custom_config(
-    pathStr: str,
+    path_str: str,
 ) -> None:
     """Read INI config file and save in global configuration objects.
 
     Parameters
     ----------
-    pathStr : str
+    path_str : str
         Path to configuration file.
     """
-    configPath: Path = Path(pathStr)
-    if configPath.exists() and configPath.is_file():
-        config.read(configPath)
+    config_path: Path = Path(path_str)
+    if config_path.exists() and config_path.is_file():
+        config.read(config_path)
 
 
 def save_to_config(key: str, value: Any) -> None:

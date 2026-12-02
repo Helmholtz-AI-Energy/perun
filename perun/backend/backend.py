@@ -43,7 +43,7 @@ class Backend(metaclass=Singleton):
         return self._metadata
 
     @abstractmethod
-    def availableSensors(self) -> dict[str, tuple]:
+    def available_sensors(self) -> dict[str, tuple]:
         """Return a dictionary with all available sensors. Each entry contains the backend id and type of sensor.
 
         Returns
@@ -54,13 +54,13 @@ class Backend(metaclass=Singleton):
         pass
 
     @abstractmethod
-    def getSensors(self, deviceList: set[str]) -> list[Sensor]:
+    def get_sensors(self, device_list: set[str]) -> list[Sensor]:
         """
         Return device objects based on the provided list of device ids.
 
         Parameters
         ----------
-        deviceList : set[str]
+        device_list : set[str]
             List with wanted device ids.
 
         Returns

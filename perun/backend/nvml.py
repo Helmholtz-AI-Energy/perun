@@ -30,7 +30,7 @@ class NVMLBackend(Backend):
             "pynvml", extra="nvidia", feature="NVIDIA GPU monitoring"
         )
         self.pynvml.nvmlInit()
-        deviceCount = self.pynvml.nvmlDeviceGetCount()
+        device_count = self.pynvml.nvmlDeviceGetCount()
         self._metadata = {
             "cuda_version": str(self.pynvml.nvmlSystemGetCudaDriverVersion()),
             "driver_version": str(self.pynvml.nvmlSystemGetDriverVersion()),
@@ -43,8 +43,8 @@ class NVMLBackend(Backend):
             "CLOCK_GRAPHICS": self.pynvml.NVML_CLOCK_GRAPHICS,
         }
 
-        log.info(f"NVML Device count: {deviceCount}")
-        self.devices = self._findSensors()
+        log.info(f"NVML Device count: {device_count}")
+        self.devices = self._find_sensors()
 
     def close(self) -> None:
         """Backend shutdown code."""
@@ -56,7 +56,7 @@ class NVMLBackend(Backend):
             except Exception as e:
                 log.warning(e)
 
-    def _findSensors(self) -> dict[str, tuple]:
+    def _find_sensors(self) -> dict[str, tuple]:
         """Return string ids of visible devices.
 
         Returns
@@ -98,7 +98,7 @@ class NVMLBackend(Backend):
 
         return devices
 
-    def availableSensors(self) -> dict[str, tuple]:
+    def available_sensors(self) -> dict[str, tuple]:
         """Return a dictionary with all available sensors.
 
         Each entry contains the backend id and type of sensor.
@@ -110,12 +110,12 @@ class NVMLBackend(Backend):
         """
         return self.devices
 
-    def getSensors(self, deviceList: set[str]) -> list[Sensor]:
+    def get_sensors(self, device_list: set[str]) -> list[Sensor]:
         """Gather sensor object based on a set of device ids.
 
         Parameters
         ----------
-        deviceList : set[str]
+        device_list : set[str]
             Set containing divice ids.
 
         Returns
@@ -127,7 +127,7 @@ class NVMLBackend(Backend):
 
         devices = []
 
-        for device_id in deviceList:
+        for device_id in device_list:
             # device_id has the form "CUDA:<idx>_<measurement>", e.g. "CUDA:10_POWER".
             # Split on ":" to drop the prefix, then on the first "_" to separate the
             # device index from the measurement. Using [0] here would truncate indices
@@ -137,15 +137,15 @@ class NVMLBackend(Backend):
             measurement_unit = device_id.split("_", 1)[1]
 
             if measurement_unit == "POWER":
-                devices.append(self._getPowerSensor(device_idx))
+                devices.append(self._get_power_sensor(device_idx))
             elif measurement_unit == "MEM":
-                devices.append(self._getMemorySensor(device_idx))
+                devices.append(self._get_memory_sensor(device_idx))
             elif measurement_unit.startswith("CLOCK"):
-                devices.append(self._getClockSensor(device_idx, measurement_unit))
+                devices.append(self._get_clock_sensor(device_idx, measurement_unit))
 
         return devices
 
-    def _getPowerSensor(self, device_idx: int) -> Sensor:
+    def _get_power_sensor(self, device_idx: int) -> Sensor:
         handle = self.pynvml.nvmlDeviceGetHandleByIndex(device_idx)
         uuid = self.pynvml.nvmlDeviceGetUUID(handle)
         log.debug(f"Index: {device_idx} - UUID : {uuid}")
@@ -180,10 +180,10 @@ class NVMLBackend(Backend):
             device_type,
             device_metadata,
             data_type,
-            self._getPowerCallback(handle),
+            self._get_power_callback(handle),
         )
 
-    def _getPowerCallback(self, handle: Any) -> Callable[[], Number]:
+    def _get_power_callback(self, handle: Any) -> Callable[[], Number]:
         def func() -> Number:
             try:
                 return np.uint32(self.pynvml.nvmlDeviceGetPowerUsage(handle))
@@ -196,7 +196,7 @@ class NVMLBackend(Backend):
 
         return func
 
-    def _getMemorySensor(self, device_idx: int) -> Sensor:
+    def _get_memory_sensor(self, device_idx: int) -> Sensor:
         handle = self.pynvml.nvmlDeviceGetHandleByIndex(device_idx)
         uuid = self.pynvml.nvmlDeviceGetUUID(handle)
         log.debug(f"Index: {device_idx} - UUID : {uuid}")
@@ -232,10 +232,10 @@ class NVMLBackend(Backend):
             device_type,
             device_metadata,
             data_type,
-            self._getUsedMemCallback(handle),
+            self._get_used_mem_callback(handle),
         )
 
-    def _getUsedMemCallback(self, handle: Any) -> Callable[[], Number]:
+    def _get_used_mem_callback(self, handle: Any) -> Callable[[], Number]:
         def func() -> Number:
             try:
                 return np.uint64(self.pynvml.nvmlDeviceGetMemoryInfo(handle).used)
@@ -248,7 +248,7 @@ class NVMLBackend(Backend):
 
         return func
 
-    def _getClockSensor(self, device_idx: int, clock_type: str) -> Sensor:
+    def _get_clock_sensor(self, device_idx: int, clock_type: str) -> Sensor:
         handle = self.pynvml.nvmlDeviceGetHandleByIndex(device_idx)
         uuid = self.pynvml.nvmlDeviceGetUUID(handle)
         log.debug(f"Index: {device_idx} - UUID : {uuid}")
@@ -300,10 +300,10 @@ class NVMLBackend(Backend):
             device_type,
             device_metadata,
             data_type,
-            self._getClockCallback(handle, self.clock_types[clock_type]),
+            self._get_clock_callback(handle, self.clock_types[clock_type]),
         )
 
-    def _getClockCallback(self, handle: Any, clock_type: Any) -> Callable[[], Number]:
+    def _get_clock_callback(self, handle: Any, clock_type: Any) -> Callable[[], Number]:
         def func() -> Number:
             try:
                 return np.uint32(self.pynvml.nvmlDeviceGetClockInfo(handle, clock_type))

@@ -19,7 +19,7 @@ class _NVMLError(Exception):
     pass
 
 
-class _NVMLErrorUninitialized(_NVMLError):
+class _NVMLUninitializedError(_NVMLError):
     pass
 
 
@@ -34,7 +34,7 @@ def _make_fake_pynvml(device_count=2, power=150000, mem_used=1024, mem_total=819
     mod = types.ModuleType("pynvml")
 
     mod.NVMLError = _NVMLError
-    mod.NVMLError_Uninitialized = _NVMLErrorUninitialized
+    mod.NVMLError_Uninitialized = _NVMLUninitializedError
     mod.NVML_CLOCK_SM = 0
     mod.NVML_CLOCK_MEM = 1
     mod.NVML_CLOCK_GRAPHICS = 2
@@ -42,45 +42,45 @@ def _make_fake_pynvml(device_count=2, power=150000, mem_used=1024, mem_total=819
     state = {"init_calls": 0, "shutdown_calls": 0}
     mod._state = state
 
-    def nvmlInit():
+    def nvmlInit():  # noqa: N802 - mirrors pynvml API
         state["init_calls"] += 1
 
-    def nvmlShutdown():
+    def nvmlShutdown():  # noqa: N802 - mirrors pynvml API
         state["shutdown_calls"] += 1
 
-    def nvmlDeviceGetCount():
+    def nvmlDeviceGetCount():  # noqa: N802 - mirrors pynvml API
         return device_count
 
-    def nvmlSystemGetCudaDriverVersion():
+    def nvmlSystemGetCudaDriverVersion():  # noqa: N802 - mirrors pynvml API
         return 12040
 
-    def nvmlSystemGetDriverVersion():
+    def nvmlSystemGetDriverVersion():  # noqa: N802 - mirrors pynvml API
         return "550.00"
 
-    def nvmlDeviceGetHandleByIndex(i):
+    def nvmlDeviceGetHandleByIndex(i):  # noqa: N802 - mirrors pynvml API
         if i >= device_count:
             raise _NVMLError(f"no device {i}")
         return {"index": i}
 
-    def nvmlDeviceGetPowerUsage(handle):
+    def nvmlDeviceGetPowerUsage(handle):  # noqa: N802 - mirrors pynvml API
         return power
 
-    def nvmlDeviceGetMemoryInfo(handle):
+    def nvmlDeviceGetMemoryInfo(handle):  # noqa: N802 - mirrors pynvml API
         return _MemoryInfo(mem_total, mem_used)
 
-    def nvmlDeviceGetClockInfo(handle, clock_id):
+    def nvmlDeviceGetClockInfo(handle, clock_id):  # noqa: N802 - mirrors pynvml API
         return 1000 + clock_id
 
-    def nvmlDeviceGetMaxClockInfo(handle, clock_id):
+    def nvmlDeviceGetMaxClockInfo(handle, clock_id):  # noqa: N802 - mirrors pynvml API
         return 2000 + clock_id
 
-    def nvmlDeviceGetUUID(handle):
+    def nvmlDeviceGetUUID(handle):  # noqa: N802 - mirrors pynvml API
         return f"GPU-uuid-{handle['index']}"
 
-    def nvmlDeviceGetName(handle):
+    def nvmlDeviceGetName(handle):  # noqa: N802 - mirrors pynvml API
         return f"FakeGPU{handle['index']}"
 
-    def nvmlDeviceGetPowerManagementDefaultLimit(handle):
+    def nvmlDeviceGetPowerManagementDefaultLimit(handle):  # noqa: N802 - mirrors pynvml API
         return 300000
 
     mod.nvmlInit = nvmlInit
@@ -125,7 +125,7 @@ def test_setup_metadata(backend):
 
 
 def test_available_sensors_power_mem_clocks(backend):
-    sensors = backend.availableSensors()
+    sensors = backend.available_sensors()
     # 2 devices * (power + mem + 3 clocks) = 10 sensors.
     assert len(sensors) == 2 * 5
     assert "CUDA:0_POWER" in sensors
@@ -134,36 +134,36 @@ def test_available_sensors_power_mem_clocks(backend):
 
 
 def test_available_sensors_units(backend):
-    sensors = backend.availableSensors()
+    sensors = backend.available_sensors()
     assert sensors["CUDA:0_POWER"][2] == Unit.WATT
     assert sensors["CUDA:0_MEM"][2] == Unit.BYTE
 
 
 def test_power_sensor_reads(backend):
-    (sensor,) = backend.getSensors({"CUDA:0_POWER"})
+    (sensor,) = backend.get_sensors({"CUDA:0_POWER"})
     assert sensor.type == DeviceType.GPU
-    assert sensor.dataType.unit == Unit.WATT
+    assert sensor.data_type.unit == Unit.WATT
     assert int(sensor.read()) == 150000
 
 
 def test_memory_sensor_reads_uint64(backend):
-    (sensor,) = backend.getSensors({"CUDA:1_MEM"})
+    (sensor,) = backend.get_sensors({"CUDA:1_MEM"})
     value = sensor.read()
     assert value.dtype == np.uint64
     assert int(value) == 1024
 
 
 def test_clock_sensor_reads(backend):
-    clock_id = next(k for k in backend.availableSensors() if "CLOCK_SM" in k)
-    (sensor,) = backend.getSensors({clock_id})
+    clock_id = next(k for k in backend.available_sensors() if "CLOCK_SM" in k)
+    (sensor,) = backend.get_sensors({clock_id})
     assert sensor.type == DeviceType.GPU
-    assert sensor.dataType.unit == Unit.HZ
+    assert sensor.data_type.unit == Unit.HZ
     # Fake returns 1000 + clock index; SM clock id is 0.
     assert int(sensor.read()) == 1000
 
 
 def test_power_callback_error_returns_zero(backend, fake_pynvml):
-    (sensor,) = backend.getSensors({"CUDA:0_POWER"})
+    (sensor,) = backend.get_sensors({"CUDA:0_POWER"})
 
     def boom(handle):
         raise fake_pynvml.NVMLError("read failure")
@@ -173,7 +173,7 @@ def test_power_callback_error_returns_zero(backend, fake_pynvml):
 
 
 def test_mem_callback_error_returns_uint64_zero(backend, fake_pynvml):
-    (sensor,) = backend.getSensors({"CUDA:0_MEM"})
+    (sensor,) = backend.get_sensors({"CUDA:0_MEM"})
 
     def boom(handle):
         raise fake_pynvml.NVMLError("read failure")

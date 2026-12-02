@@ -9,8 +9,8 @@ from perun.data_model.data import DataNode, MetricType, Stats
 from perun.io.util import (
     dataframe_to_markdown,
     raw_metric_stats,
-    value2MeanStdStr,
-    value2ValueUnitStr,
+    value2_mean_std_str,
+    value2_value_unit_str,
 )
 
 log = logging.getLogger(__name__)
@@ -107,15 +107,15 @@ def _region_metric_value(stats: Stats, stat_type: str = "avg") -> str:
 
     match stat_type:
         case "max":
-            return value2ValueUnitStr(stats.max, stats.metric_md)
+            return value2_value_unit_str(stats.max, stats.metric_md)
         case "min":
-            return value2ValueUnitStr(stats.min, stats.metric_md)
+            return value2_value_unit_str(stats.min, stats.metric_md)
         case "sum":
-            return value2ValueUnitStr(stats.sum, stats.metric_md)
+            return value2_value_unit_str(stats.sum, stats.metric_md)
         case "avg":
-            return value2MeanStdStr(stats)
+            return value2_mean_std_str(stats)
         case _:
-            return value2MeanStdStr(stats)
+            return value2_mean_std_str(stats)
 
 
 def _parse_stats_list(raw: str | None) -> list[str]:
@@ -187,7 +187,7 @@ def _fill_metric_columns(
     if "avg" in stats and metric_type in node.metrics:
         m = node.metrics[metric_type]
         entry[_metric_column_label(metric_type, "avg", include_stat)] = (
-            value2ValueUnitStr(m.value, m.metric_md)
+            value2_value_unit_str(m.value, m.metric_md)
         )
 
     if "min" in stats or "max" in stats:
@@ -196,20 +196,20 @@ def _fill_metric_columns(
             r_min, _, r_max, r_md = raw_stats
             if "min" in stats:
                 entry[_metric_column_label(metric_type, "min", include_stat)] = (
-                    value2ValueUnitStr(r_min, r_md)
+                    value2_value_unit_str(r_min, r_md)
                 )
             if "max" in stats:
                 entry[_metric_column_label(metric_type, "max", include_stat)] = (
-                    value2ValueUnitStr(r_max, r_md)
+                    value2_value_unit_str(r_max, r_md)
                 )
 
 
-def textReport(dataNode: DataNode, mr_id: str) -> str:
+def text_report(data_node: DataNode, mr_id: str) -> str:
     """Create text report from selected MULTI_RUN node.
 
     Parameters
     ----------
-    dataNode : DataNode
+    data_node : DataNode
         Application data node.
     mr_id : str
         Multirun id.
@@ -219,11 +219,11 @@ def textReport(dataNode: DataNode, mr_id: str) -> str:
     str
         Report string.
     """
-    if not dataNode.processed:
+    if not data_node.processed:
         log.error("Data has not been processed, unable to create report.")
         raise Exception("Cannot generate report from unprocessed data node.")
 
-    if mr_id not in dataNode.nodes:
+    if mr_id not in data_node.nodes:
         log.error("Non existent run id")
         raise Exception("Cannot generate report with non existent id.")
 
@@ -231,16 +231,16 @@ def textReport(dataNode: DataNode, mr_id: str) -> str:
     report_header = (
         "PERUN REPORT\n"
         "\n"
-        f"App name: {dataNode.id}\n"
-        f"First run: {dataNode.metadata['creation_dt']}\n"
-        f"Last run: {dataNode.metadata['last_execution_dt']}\n"
+        f"App name: {data_node.id}\n"
+        f"First run: {data_node.metadata['creation_dt']}\n"
+        f"Last run: {data_node.metadata['last_execution_dt']}\n"
         "\n\n"
     )
 
     # Host and device table
     host_device_rows = []
     region_rows = []
-    mr_node: DataNode = dataNode.nodes[mr_id]
+    mr_node: DataNode = data_node.nodes[mr_id]
 
     # Which metrics to show is driven by the perun configuration, which is
     # persisted in the MULTI_RUN node metadata as "<section>.<option>" keys.
@@ -346,20 +346,20 @@ def textReport(dataNode: DataNode, mr_id: str) -> str:
     else:
         region_report_str = ""
 
-    n_runs = len(dataNode.nodes)
-    if MetricType.ENERGY in dataNode.metrics and isinstance(
-        dataNode.metrics[MetricType.ENERGY], Stats
+    n_runs = len(data_node.nodes)
+    if MetricType.ENERGY in data_node.metrics and isinstance(
+        data_node.metrics[MetricType.ENERGY], Stats
     ):
-        stats: Stats = dataNode.metrics[MetricType.ENERGY]  # ty: ignore[invalid-assignment]
+        stats: Stats = data_node.metrics[MetricType.ENERGY]  # ty: ignore[invalid-assignment]
 
         # Application Summary
         total_energy = stats.sum
-        e_kWh = total_energy / (3600 * 1e3)
-        kgCO2 = dataNode.metrics[MetricType.CO2].sum / 1e3  # ty: ignore[missing-union-attribute]
-        money = dataNode.metrics[MetricType.MONEY].sum  # ty: ignore[missing-union-attribute]
+        e_k_wh = total_energy / (3600 * 1e3)
+        kg_co2 = data_node.metrics[MetricType.CO2].sum / 1e3  # ty: ignore[missing-union-attribute]
+        money = data_node.metrics[MetricType.MONEY].sum  # ty: ignore[missing-union-attribute]
         money_icon = mr_node.metadata["post-processing.price_unit"]
 
-        app_summary_str = f"Application Summary\n\nThe application has been run {n_runs} times. In total, it has used {e_kWh:.3f} kWh, released a total of {kgCO2:.3f} kgCO2e into the atmosphere, and you paid {money:.2f} {money_icon} in electricity for it."
+        app_summary_str = f"Application Summary\n\nThe application has been run {n_runs} times. In total, it has used {e_k_wh:.3f} kWh, released a total of {kg_co2:.3f} kgCO2e into the atmosphere, and you paid {money:.2f} {money_icon} in electricity for it."
     else:
         app_summary_str = f"The application has been run {n_runs} times."
 

@@ -12,10 +12,10 @@ from perun.io.text_report import (
     _parse_metric_list,
     _parse_stats_list,
     _region_metric_label,
-    textReport,
+    text_report,
 )
 from perun.io.util import dataframe_to_markdown, raw_metric_stats
-from perun.processing import processSensorData
+from perun.processing import process_sensor_data
 
 
 def _percent_md() -> MetricMetaData:
@@ -51,9 +51,9 @@ def _make_cpu_util_sensor(sensor_id: str, values: list[float]) -> DataNode:
         id=sensor_id,
         type=NodeType.SENSOR,
         raw_data=raw,
-        deviceType=DeviceType.CPU,
+        device_type=DeviceType.CPU,
     )
-    return processSensorData(node)
+    return process_sensor_data(node)
 
 
 def test_parse_metric_list_defaults_on_empty():
@@ -147,7 +147,7 @@ def test_raw_metric_stats_from_sensor_series():
         id="cpu",
         type=NodeType.DEVICE_GROUP,
         nodes={s1.id: s1, s2.id: s2},
-        deviceType=DeviceType.CPU,
+        device_type=DeviceType.CPU,
     )
 
     result = raw_metric_stats(device_group, MetricType.CPU_UTIL)
@@ -164,7 +164,7 @@ def test_raw_metric_stats_returns_none_for_non_series_metric():
         id="cpu",
         type=NodeType.DEVICE_GROUP,
         nodes={s1.id: s1},
-        deviceType=DeviceType.CPU,
+        device_type=DeviceType.CPU,
     )
     # RUNTIME has no per-sample series -> None.
     assert raw_metric_stats(device_group, MetricType.RUNTIME) is None
@@ -177,7 +177,7 @@ def _build_multirun_tree() -> DataNode:
         id="cpu",
         type=NodeType.DEVICE_GROUP,
         nodes={s1.id: s1, s2.id: s2},
-        deviceType=DeviceType.CPU,
+        device_type=DeviceType.CPU,
         metrics={
             MetricType.CPU_UTIL: s1.metrics[MetricType.CPU_UTIL],
         },
@@ -220,7 +220,7 @@ def _build_multirun_tree() -> DataNode:
 
 def test_text_report_device_mode_includes_min_max_columns():
     app = _build_multirun_tree()
-    report = textReport(app, "mr0")
+    report = text_report(app, "mr0")
     # Device breakdown adds a Device column and Min/Max headers for CPU_UTIL.
     assert "Device" in report
     assert "Min CPU_UTIL" in report
@@ -234,6 +234,6 @@ def test_text_report_host_mode_has_no_device_column():
     app = _build_multirun_tree()
     app.nodes["mr0"].metadata["benchmarking.group_by"] = "host"
     app.nodes["mr0"].metadata["benchmarking.metric_stats"] = "avg"
-    report = textReport(app, "mr0")
+    report = text_report(app, "mr0")
     assert "Device" not in report
     assert "Min CPU_UTIL" not in report

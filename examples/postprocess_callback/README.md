@@ -6,8 +6,8 @@ If you are already using monitoring tools like MLFlow, you might want to add the
     @register_callback
     def perun2mlflow(node):
         mlflow.start_run(active_run.info.run_id)
-        for metricType, metric in node.metrics.items():
-            name = f"{metricType.value}"
+        for metric_type, metric in node.metrics.items():
+            name = f"{metric_type.value}"
             mlflow.log_metric(name, metric.value)
 ```
 

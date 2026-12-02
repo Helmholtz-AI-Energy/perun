@@ -59,7 +59,7 @@ class Comm:
         else:
             return "None"
 
-    def Get_rank(self) -> int:
+    def get_rank(self) -> int:
         """Get local MPI rank.
 
         Returns
@@ -74,7 +74,7 @@ class Comm:
         else:
             return self._rank
 
-    def Get_size(self) -> int:
+    def get_size(self) -> int:
         """MPI World size.
 
         Returns
@@ -160,7 +160,7 @@ class Comm:
                 self._mpi_init()
             self._comm.barrier()
 
-    def Abort(self, errorcode: int) -> None:
+    def abort(self, errorcode: int) -> None:
         """MPI Abort operation.
 
         Parameters
@@ -198,12 +198,12 @@ class Comm:
             if not self._initialized:
                 self._mpi_init()
             result = None
-            if self.Get_rank() != root:
+            if self.get_rank() != root:
                 self._comm.send(obj, root)
             else:
                 result = []
                 for rank in ranks:
-                    if self.Get_rank() != rank:
+                    if self.get_rank() != rank:
                         result.append(self._comm.recv(source=rank))
                     else:
                         result.append(obj)

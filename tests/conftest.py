@@ -17,15 +17,15 @@ settings.load_profile("no_db")
 
 
 @pytest.fixture(scope="function")
-def defaultConfig():
-    defaultConfig = configparser.ConfigParser(allow_no_value=True)
-    defaultConfig.read_dict(_default_config)
-    return defaultConfig
+def default_config():
+    default_config = configparser.ConfigParser(allow_no_value=True)
+    default_config.read_dict(_default_config)
+    return default_config
 
 
 @pytest.fixture(scope="function")
-def perun(defaultConfig):
-    perun = Perun(defaultConfig)
+def perun(default_config):
+    perun = Perun(default_config)
 
     yield perun
 

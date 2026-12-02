@@ -23,27 +23,27 @@ from perun.data_model.sensor import DeviceType
 log = logging.getLogger(__name__)
 
 
-def exportHDF5(filePath: Path, dataNode: DataNode) -> None:
+def export_hdf5(file_path: Path, data_node: DataNode) -> None:
     """Export perun data nodes to an HDF5 file.
 
     Parameters
     ----------
-    filePath : Path
+    file_path : Path
         Output path.
-    dataNode : DataNode
+    data_node : DataNode
         Root of data node tree.
     """
-    h5_file = h5py.File(filePath, "w")
-    _addNode(h5_file, dataNode)
+    h5_file = h5py.File(file_path, "w")
+    _add_node(h5_file, data_node)
     h5_file.close()
 
 
-def importHDF5(filePath: Path) -> DataNode:
+def import_hdf5(file_path: Path) -> DataNode:
     """Import DataNode from HDF5 format.
 
     Parameters
     ----------
-    filePath : Path
+    file_path : Path
         HDF5 file path.
 
     Returns
@@ -56,47 +56,47 @@ def importHDF5(filePath: Path) -> DataNode:
     ValueError
         Incompatible HDF5 file.
     """
-    h5_file = h5py.File(filePath, "r")
-    rootEntries = list(h5_file.keys())
-    if len(rootEntries) != 1:
+    h5_file = h5py.File(file_path, "r")
+    root_entries = list(h5_file.keys())
+    if len(root_entries) != 1:
         raise ValueError("Invalid number of entries in hdf5 file.")
 
     key = list(h5_file.keys())[0]
-    rootGroup = h5_file[key]
-    if isinstance(rootGroup, h5py.Group):
-        return _readNode(rootGroup)
+    root_group = h5_file[key]
+    if isinstance(root_group, h5py.Group):
+        return _read_node(root_group)
     else:
         raise ValueError("Invalid root level entry.")
 
 
-def _addNode(h5group: h5py.Group, dataNode: DataNode) -> None:
+def _add_node(h5group: h5py.Group, data_node: DataNode) -> None:
     """Write node into hdf5 file."""
-    group = h5group.create_group(dataNode.id)
-    group.attrs["type"] = dataNode.type.value
+    group = h5group.create_group(data_node.id)
+    group.attrs["type"] = data_node.type.value
 
-    for key, value in dataNode.metadata.items():
-        log.debug(f"Adding metadata {key}={value} to node {dataNode.id}")
+    for key, value in data_node.metadata.items():
+        log.debug(f"Adding metadata {key}={value} to node {data_node.id}")
         group.attrs[key] = str(value)
 
-    if dataNode.deviceType is not None:
-        group.attrs["device_type"] = dataNode.deviceType.value
+    if data_node.device_type is not None:
+        group.attrs["device_type"] = data_node.device_type.value
 
-    metricGroup = group.create_group("metrics")
-    for metric in dataNode.metrics.values():
-        _addMetric(metricGroup, metric)
+    metric_group = group.create_group("metrics")
+    for metric in data_node.metrics.values():
+        _add_metric(metric_group, metric)
 
-    nodesGroup = group.create_group("nodes")
-    for node in dataNode.nodes.values():
-        _addNode(nodesGroup, node)
+    nodes_group = group.create_group("nodes")
+    for node in data_node.nodes.values():
+        _add_node(nodes_group, node)
 
-    if dataNode.raw_data is not None:
-        _addRawData(group, dataNode.raw_data)
+    if data_node.raw_data is not None:
+        _add_raw_data(group, data_node.raw_data)
 
-    if dataNode.regions is not None:
-        _addRegions(group, dataNode.regions)
+    if data_node.regions is not None:
+        _add_regions(group, data_node.regions)
 
 
-def _readNode(group: h5py.Group) -> DataNode:
+def _read_node(group: h5py.Group) -> DataNode:
     """Read node from hdf5 file."""
     id = group.name.split("/")[-1]
     type = NodeType(group.attrs["type"])
@@ -110,16 +110,16 @@ def _readNode(group: h5py.Group) -> DataNode:
 
     nodes = {}
     for key, value in group["nodes"].items():
-        node = _readNode(value)
+        node = _read_node(value)
         nodes[node.id] = node
 
     metrics = {}
     for key, value in group["metrics"].items():
-        metric = _readMetric(value)
+        metric = _read_metric(value)
         metrics[metric.type] = metric
 
-    raw_data = _readRawData(group["raw_data"]) if "raw_data" in group else None
-    regions = _readRegions(group["regions"]) if "regions" in group else None
+    raw_data = _read_raw_data(group["raw_data"]) if "raw_data" in group else None
+    regions = _read_regions(group["regions"]) if "regions" in group else None
 
     return DataNode(
         id=id,
@@ -127,35 +127,35 @@ def _readNode(group: h5py.Group) -> DataNode:
         metadata=metadata,
         nodes=nodes,
         metrics=metrics,
-        deviceType=device_type,
+        device_type=device_type,
         raw_data=raw_data,
         regions=regions,
         processed=True,
     )
 
 
-def _addMetric(h5Group: h5py.Group, metric: Metric | Stats) -> None:
+def _add_metric(h5_group: h5py.Group, metric: Metric | Stats) -> None:
     """Write metric into hdf5 file."""
-    metricGroup = h5Group.create_group(metric.type.name)
+    metric_group = h5_group.create_group(metric.type.name)
 
     metadata = metric.metric_md
-    _addMetricMetadata(metricGroup, metadata)
+    _add_metric_metadata(metric_group, metadata)
 
-    metricGroup.attrs["type"] = metric.type.value
+    metric_group.attrs["type"] = metric.type.value
     if isinstance(metric, Metric):
-        metricGroup.attrs["agg_type"] = metric.agg.value
-        metricGroup.attrs.create("value", metric.value, dtype=metadata.dtype)
+        metric_group.attrs["agg_type"] = metric.agg.value
+        metric_group.attrs.create("value", metric.value, dtype=metadata.dtype)
     else:
-        metricGroup.attrs.create("sum", metric.sum, dtype=metadata.dtype)
-        metricGroup.attrs.create("mean", metric.mean, dtype=metadata.dtype)
-        metricGroup.attrs.create("min", metric.min, dtype=metadata.dtype)
-        metricGroup.attrs.create("max", metric.max, dtype=metadata.dtype)
-        metricGroup.attrs.create("std", metric.std, dtype=metadata.dtype)
+        metric_group.attrs.create("sum", metric.sum, dtype=metadata.dtype)
+        metric_group.attrs.create("mean", metric.mean, dtype=metadata.dtype)
+        metric_group.attrs.create("min", metric.min, dtype=metadata.dtype)
+        metric_group.attrs.create("max", metric.max, dtype=metadata.dtype)
+        metric_group.attrs.create("std", metric.std, dtype=metadata.dtype)
 
 
-def _readMetric(group: h5py.Group) -> Metric | Stats:
+def _read_metric(group: h5py.Group) -> Metric | Stats:
     """Read metric from hdf5 file."""
-    metric_md = _readMetricMetadata(group)
+    metric_md = _read_metric_metadata(group)
     if "value" in group.attrs:
         return Metric(
             type=MetricType(group.attrs["type"]),
@@ -175,7 +175,7 @@ def _readMetric(group: h5py.Group) -> Metric | Stats:
         )
 
 
-def _addMetricMetadata(
+def _add_metric_metadata(
     group: h5py.Group | h5py.Dataset, metadata: MetricMetaData
 ) -> None:
     """Write metric metadata into hdf5 file."""
@@ -187,7 +187,7 @@ def _addMetricMetadata(
     group.attrs.create("fill", metadata.fill, dtype=metadata.dtype)
 
 
-def _readMetricMetadata(group: h5py.Group | h5py.Dataset) -> MetricMetaData:
+def _read_metric_metadata(group: h5py.Group | h5py.Dataset) -> MetricMetaData:
     """Read metric metadata form into hdf5 file."""
     dtype = np.dtype(group.attrs["dtype"])
     return MetricMetaData(
@@ -200,35 +200,35 @@ def _readMetricMetadata(group: h5py.Group | h5py.Dataset) -> MetricMetaData:
     )
 
 
-def _addRawData(h5Group: h5py.Group, rawData: RawData) -> None:
+def _add_raw_data(h5_group: h5py.Group, raw_data: RawData) -> None:
     """Write raw data into hdf5 file."""
-    rawDataGroup = h5Group.create_group("raw_data")
+    raw_data_group = h5_group.create_group("raw_data")
 
-    timestep_ds = rawDataGroup.create_dataset("timesteps", data=rawData.timesteps)
-    _addMetricMetadata(timestep_ds, rawData.t_md)
+    timestep_ds = raw_data_group.create_dataset("timesteps", data=raw_data.timesteps)
+    _add_metric_metadata(timestep_ds, raw_data.t_md)
 
-    values_ds = rawDataGroup.create_dataset("values", data=rawData.values)
-    _addMetricMetadata(values_ds, rawData.v_md)
+    values_ds = raw_data_group.create_dataset("values", data=raw_data.values)
+    _add_metric_metadata(values_ds, raw_data.v_md)
 
-    if rawData.alt_values is not None and rawData.alt_v_md is not None:
-        alt_values_ds = rawDataGroup.create_dataset(
-            "alt_values", data=rawData.alt_values
+    if raw_data.alt_values is not None and raw_data.alt_v_md is not None:
+        alt_values_ds = raw_data_group.create_dataset(
+            "alt_values", data=raw_data.alt_values
         )
-        _addMetricMetadata(alt_values_ds, rawData.alt_v_md)
+        _add_metric_metadata(alt_values_ds, raw_data.alt_v_md)
 
 
-def _readRawData(group: h5py.Group) -> RawData:
+def _read_raw_data(group: h5py.Group) -> RawData:
     """Read raw data from into hdf5."""
     timesteps_ds: h5py.Dataset = group["timesteps"]
     values_ds: h5py.Dataset = group["values"]
-    t_md = _readMetricMetadata(timesteps_ds)
-    v_md = _readMetricMetadata(values_ds)
+    t_md = _read_metric_metadata(timesteps_ds)
+    v_md = _read_metric_metadata(values_ds)
 
     alt_values_ds: h5py.Dataset | None = (
         group["alt_values"] if "alt_values" in group else None
     )
     alt_v_md: MetricMetaData | None = (
-        _readMetricMetadata(alt_values_ds) if alt_values_ds is not None else None
+        _read_metric_metadata(alt_values_ds) if alt_values_ds is not None else None
     )
     return RawData(
         timesteps=timesteps_ds[:],
@@ -240,46 +240,46 @@ def _readRawData(group: h5py.Group) -> RawData:
     )
 
 
-def _addRegions(h5Group: h5py.Group, regions: dict[str, Region]) -> None:
-    regions_group: h5py.Group = h5Group.create_group("regions")
+def _add_regions(h5_group: h5py.Group, regions: dict[str, Region]) -> None:
+    regions_group: h5py.Group = h5_group.create_group("regions")
     for region in regions.values():
-        _addRegion(regions_group, region)
+        _add_region(regions_group, region)
 
 
-def _addRegion(h5Group: h5py.Group, region: Region) -> None:
-    region_group = h5Group.create_group(region.id)
+def _add_region(h5_group: h5py.Group, region: Region) -> None:
+    region_group = h5_group.create_group(region.id)
     region_group.attrs["id"] = region.id
     region_group.attrs["processed"] = region.processed
 
     region_metrics = region_group.create_group("metrics")
-    _addMetric(region_group, region.runs_per_rank)  # ty: ignore[invalid-argument-type]
-    for metricType, stat in region.metrics.items():
-        _addMetric(region_metrics, stat)
+    _add_metric(region_group, region.runs_per_rank)  # ty: ignore[invalid-argument-type]
+    for metric_type, stat in region.metrics.items():
+        _add_metric(region_metrics, stat)
     raw_data_group = region_group.create_group("raw_data")
     for rank, data in region.raw_data.items():
         raw_data_group.create_dataset(str(rank), data=data)
 
 
-def _readRegions(group: h5py.Group) -> dict[str, Region]:
-    regionsDict: dict[str, Region] = {}
+def _read_regions(group: h5py.Group) -> dict[str, Region]:
+    regions_dict: dict[str, Region] = {}
     for key, region_group in group.items():
-        regionsDict[key] = _readRegion(region_group)
-    return regionsDict
+        regions_dict[key] = _read_region(region_group)
+    return regions_dict
 
 
-def _readRegion(group: h5py.Group) -> Region:
-    regionObj = Region()
-    regionObj.id = group.attrs["id"]
-    regionObj.processed = group.attrs["processed"]
+def _read_region(group: h5py.Group) -> Region:
+    region_obj = Region()
+    region_obj.id = group.attrs["id"]
+    region_obj.processed = group.attrs["processed"]
 
     for metric_group in group["metrics"].values():
-        stat: Stats = _readMetric(metric_group)  # ty: ignore[invalid-assignment]
-        regionObj.metrics[stat.type] = stat
-    regionObj.runs_per_rank = _readMetric(group["N_RUNS"])  # ty: ignore[invalid-assignment]
+        stat: Stats = _read_metric(metric_group)  # ty: ignore[invalid-assignment]
+        region_obj.metrics[stat.type] = stat
+    region_obj.runs_per_rank = _read_metric(group["N_RUNS"])  # ty: ignore[invalid-assignment]
 
     raw_data_group = group["raw_data"]
-    regionObj.raw_data = {}
+    region_obj.raw_data = {}
     for key, data in raw_data_group.items():
-        regionObj.raw_data[int(key)] = data[:]
+        region_obj.raw_data[int(key)] = data[:]
 
-    return regionObj
+    return region_obj

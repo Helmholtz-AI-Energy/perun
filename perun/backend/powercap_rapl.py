@@ -36,18 +36,18 @@ class PowercapRAPLBackend(Backend):
         """Check Intel RAPL access."""
         self._files: list[IOBase] = []
 
-        cpuInfo = cpuinfo.get_cpu_info()
+        cpu_info = cpuinfo.get_cpu_info()
         self._metadata = {}
-        for key, value in cpuInfo.items():
+        for key, value in cpu_info.items():
             if value is not None and value != "":
                 self._metadata[key] = str(value)
 
         self.devices: dict[str, Sensor] = {}
         log.debug(f"CPU info metadata: {pp.pformat(self._metadata)}")
 
-        raplPath = Path(RAPL_PATH)
+        rapl_path = Path(RAPL_PATH)
 
-        def getCallback(file: IOBase, file_path: str) -> Callable[[], Number]:
+        def get_callback(file: IOBase, file_path: str) -> Callable[[], Number]:
             """Create a callback function to read an energy counter from file.
 
             Parameters
@@ -81,13 +81,13 @@ class PowercapRAPLBackend(Backend):
 
             return func
 
-        if not raplPath.exists():
+        if not rapl_path.exists():
             raise ImportWarning("No powercap interface")
 
-        packageDevices = []
-        packageFiles = []
-        foundPsys = False
-        for child in raplPath.iterdir():
+        package_devices = []
+        package_files = []
+        found_psys = False
+        for child in rapl_path.iterdir():
             log.debug(child)
             match = re.match(DIR_RGX, child.name)
             log.debug(match)
@@ -112,22 +112,22 @@ class PowercapRAPLBackend(Backend):
                 log.debug(device_name)
 
                 if "dram" in device_name:
-                    devType = DeviceType.RAM
+                    dev_type = DeviceType.RAM
                 elif "package" in device_name:
-                    devType = DeviceType.CPU
+                    dev_type = DeviceType.CPU
                 # Ignoring psys interface until I get more data.
                 # This paper might have no clue : https://dl.acm.org/doi/10.1145/3177754
                 # elif "psys" in device_name:
-                #     devType = DeviceType.CPU
-                #     foundPsys = True
+                #     dev_type = DeviceType.CPU
+                #     found_psys = True
                 else:
-                    devType = DeviceType.OTHER
+                    dev_type = DeviceType.OTHER
 
-                if devType != DeviceType.OTHER:
+                if dev_type != DeviceType.OTHER:
                     with open(child / "max_energy_range_uj") as file:
                         line = file.readline().strip()
                         max_energy = np.uint64(line)
-                    dataType = MetricMetaData(
+                    data_type = MetricMetaData(
                         Unit.JOULE,
                         Magnitude.MICRO,
                         np.dtype("uint64"),
@@ -139,17 +139,17 @@ class PowercapRAPLBackend(Backend):
                     log.debug(f"RAPL FILE OPENED: {energy_path}")
                     self._files.append(energy_file)
                     device = Sensor(
-                        f"{devType.value}_{socket}_{device_name}",
-                        devType,
+                        f"{dev_type.value}_{socket}_{device_name}",
+                        dev_type,
                         self._metadata,
-                        dataType,
-                        getCallback(energy_file, str(energy_path)),
+                        data_type,
+                        get_callback(energy_file, str(energy_path)),
                     )
 
                     self.devices[device.id] = device
                     if "package" in device_name:
-                        packageDevices.append(device)
-                        packageFiles.append(energy_file)
+                        package_devices.append(device)
+                        package_files.append(energy_file)
 
                     for grandchild in child.iterdir():
                         match = re.match(SUBDIR_RGX, grandchild.name)
@@ -158,21 +158,21 @@ class PowercapRAPLBackend(Backend):
                                 device_name = file.readline().strip()
 
                             if "dram" in device_name:
-                                devType = DeviceType.RAM
+                                dev_type = DeviceType.RAM
                             elif "package" in device_name:
-                                devType = DeviceType.CPU
+                                dev_type = DeviceType.CPU
                             # elif "psys" in device_name:
-                            #     devType = DeviceType.CPU
-                            #     foundPsys = True
+                            #     dev_type = DeviceType.CPU
+                            #     found_psys = True
                             else:
-                                devType = DeviceType.OTHER
+                                dev_type = DeviceType.OTHER
 
-                            if devType != DeviceType.OTHER:
+                            if dev_type != DeviceType.OTHER:
                                 with open(grandchild / "max_energy_range_uj") as file:
                                     line = file.readline().strip()
                                     max_energy = np.uint64(line)
 
-                                dataType = MetricMetaData(
+                                data_type = MetricMetaData(
                                     Unit.JOULE,
                                     Magnitude.MICRO,
                                     np.dtype("uint64"),
@@ -186,11 +186,11 @@ class PowercapRAPLBackend(Backend):
                                 log.debug(f"RAPL FILE OPENED: {grandchild_energy_path}")
                                 self._files.append(energy_file)
                                 device = Sensor(
-                                    f"{devType.value}_{socket}_{device_name}",
-                                    devType,
+                                    f"{dev_type.value}_{socket}_{device_name}",
+                                    dev_type,
                                     self._metadata,
-                                    dataType,
-                                    getCallback(
+                                    data_type,
+                                    get_callback(
                                         energy_file, str(grandchild_energy_path)
                                     ),
                                 )
@@ -198,10 +198,10 @@ class PowercapRAPLBackend(Backend):
                                 self.devices[device.id] = device
 
                                 if "package" in device_name:
-                                    packageDevices.append(device)
+                                    package_devices.append(device)
 
-        if foundPsys:
-            for pkg, file in zip(packageDevices, packageFiles):
+        if found_psys:
+            for pkg, file in zip(package_devices, package_files):
                 log.info(f"Closing file: {file}")
                 file.close()
                 del self.devices[pkg.id]
@@ -218,7 +218,7 @@ class PowercapRAPLBackend(Backend):
             file.close()
         return
 
-    def availableSensors(self) -> dict[str, tuple]:
+    def available_sensors(self) -> dict[str, tuple]:
         """Return string id set of visible devices.
 
         Returns
@@ -227,16 +227,16 @@ class PowercapRAPLBackend(Backend):
             Set with visible device ids.
         """
         return {
-            sensor_id: (self.id, sensor.type, sensor.dataType.unit)
+            sensor_id: (self.id, sensor.type, sensor.data_type.unit)
             for sensor_id, sensor in self.devices.items()
         }
 
-    def getSensors(self, deviceList: set[str]) -> list[Sensor]:
+    def get_sensors(self, device_list: set[str]) -> list[Sensor]:
         """Gather device objects based on a set of device ids.
 
         Parameters
         ----------
-        deviceList : set[str]
+        device_list : set[str]
             Set of device ids.
 
         Returns
@@ -244,4 +244,4 @@ class PowercapRAPLBackend(Backend):
         list[Sensor]
             Device objects.
         """
-        return [self.devices[deviceId] for deviceId in deviceList]
+        return [self.devices[deviceId] for deviceId in device_list]

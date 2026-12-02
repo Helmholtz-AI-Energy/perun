@@ -54,7 +54,7 @@ def backend(fake_rapl):
 
 
 def test_setup_discovers_package_and_dram(backend):
-    sensors = backend.availableSensors()
+    sensors = backend.available_sensors()
     # 2 sockets x (package + dram) = 4 devices.
     assert len(sensors) == 4
     types = {meta[1] for meta in sensors.values()}
@@ -63,14 +63,14 @@ def test_setup_discovers_package_and_dram(backend):
 
 
 def test_available_sensors_units_are_joule(backend):
-    for _, (backend_id, _dev_type, unit) in backend.availableSensors().items():
+    for _, (backend_id, _dev_type, unit) in backend.available_sensors().items():
         assert backend_id == backend.id
         assert unit == Unit.JOULE
 
 
 def test_get_sensors_and_read(backend):
-    ids = set(backend.availableSensors().keys())
-    sensors = backend.getSensors(ids)
+    ids = set(backend.available_sensors().keys())
+    sensors = backend.get_sensors(ids)
     assert {s.id for s in sensors} == ids
     for sensor in sensors:
         value = sensor.read()
@@ -79,13 +79,13 @@ def test_get_sensors_and_read(backend):
 
 
 def test_callback_reads_current_file_value(backend, fake_rapl):
-    ids = list(backend.availableSensors().keys())
+    ids = list(backend.available_sensors().keys())
     # Sensor ids have the form "cpu_<socket>_package-<socket>"; pick a package
     # sensor and derive its backing energy file from the socket number so the
     # test targets the exact file that sensor reads from.
     package_id = next(i for i in ids if i.startswith("cpu_"))
     socket = package_id.split("_")[1]
-    (sensor,) = backend.getSensors({package_id})
+    (sensor,) = backend.get_sensors({package_id})
 
     first = int(sensor.read())
     # Simulate the counter advancing on disk and confirm the callback re-reads.
