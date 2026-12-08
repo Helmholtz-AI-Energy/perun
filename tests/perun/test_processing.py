@@ -83,6 +83,91 @@ def test_process_energy_data():
     assert power == pytest.approx(10.0)
 
 
+def _rapl_counter_raw_data(t: list[float], joules: list[float]) -> RawData:
+    """RAPL-like energy_uj counter (uint64, micro joules) for the given cumulative energy."""
+    max_energy = np.uint64(262143328850)
+    counter = np.array(
+        [np.uint64(10_000_000_000 + round(j * 1e6)) for j in joules], dtype=np.uint64
+    )
+    return RawData(
+        timesteps=np.array(t, dtype=np.float32),
+        values=counter,
+        t_md=MetricMetaData(
+            Unit.SECOND,
+            Magnitude.ONE,
+            np.dtype("float32"),
+            np.float32(0),
+            np.finfo("float32").max,
+            np.float32(-1),
+        ),
+        v_md=MetricMetaData(
+            Unit.JOULE,
+            Magnitude.MICRO,
+            np.dtype("uint64"),
+            np.uint64(0),
+            max_energy,
+            max_energy,
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    "t, joules",
+    [
+        # Power ramps up from 50 W to 300 W, the run ends 50 ms after the last sample.
+        ([0, 1, 2, 2.05], [0, 50, 350, 365]),
+        # Steady 300 W, then idle at 60 W for the last two seconds.
+        ([0, 1, 2, 3, 4, 5, 6], [0, 300, 600, 900, 1200, 1260, 1320]),
+        # Alternating 100 W / 300 W phases.
+        (list(range(11)), np.cumsum([0] + [100, 300] * 5).tolist()),
+    ],
+)
+def test_process_energy_data_counter_energy_matches_counter_delta(t, joules):
+    raw_data = _rapl_counter_raw_data(t, joules)
+    energy, power = process_energy_data(raw_data)
+    expected = joules[-1] - joules[0]
+    assert energy == pytest.approx(expected, rel=1e-5)
+    assert power == pytest.approx(expected / (t[-1] - t[0]), rel=1e-5)
+
+    # Processing the same data again (now a power series derived from the counter,
+    # e.g. after loading a saved run) must give the same result.
+    energy_again, power_again = process_energy_data(raw_data)
+    assert energy_again == pytest.approx(expected, rel=1e-5)
+    assert power_again == pytest.approx(power, rel=1e-5)
+
+
+def test_process_energy_data_counter_overflow():
+    raw_data = _rapl_counter_raw_data([0, 1, 2], [0, 100, 300])
+    max_energy = raw_data.v_md.max
+    # Counter wraps around between the second and third sample.
+    raw_data.values = np.array(
+        [
+            max_energy - np.uint64(150_000_000),
+            max_energy - np.uint64(50_000_000),
+            np.uint64(150_000_000),
+        ],
+        dtype=np.uint64,
+    )
+    energy, power = process_energy_data(raw_data)
+    assert energy == pytest.approx(300.0, rel=1e-5)
+    assert power == pytest.approx(150.0, rel=1e-5)
+
+
+def test_process_sensor_data_counter_energy_matches_counter_delta():
+    sensor = DataNode(
+        id="CPU_0",
+        type=NodeType.SENSOR,
+        raw_data=_rapl_counter_raw_data([0, 1, 2, 2.05], [0, 50, 350, 365]),
+        device_type=DeviceType.CPU,
+    )
+    process_sensor_data(sensor)
+    assert sensor.metrics[MetricType.ENERGY].value == pytest.approx(365.0, rel=1e-5)
+    assert sensor.metrics[MetricType.CPU_ENERGY].value == pytest.approx(365.0, rel=1e-5)
+    assert sensor.metrics[MetricType.POWER].value == pytest.approx(
+        365.0 / 2.05, rel=1e-5
+    )
+
+
 def test_process_energy_data_rejects_unsupported_unit():
     # process_energy_data only supports JOULE and WATT sensors; anything else
     # should raise a clear error instead of failing with UnboundLocalError.
