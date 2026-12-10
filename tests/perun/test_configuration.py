@@ -54,7 +54,7 @@ def test_sanitize_config():
     config.set("post-processing", "pue", "0.5")
     config.set("post-processing", "emissions_factor", "-100")
     config.set("post-processing", "price_factor", "-1")
-    config.set("monitor", "sampling_period", "0.05")
+    config.set("monitor", "sampling_period", "0.0005")
     config.set("monitor", "include_backends", "backend1")
     config.set("monitor", "exclude_backends", "backend2")
     config.set("monitor", "include_sensors", "sensor1")
@@ -77,7 +77,7 @@ def test_sanitize_config():
         sanitized_config.getfloat("post-processing", "price_factor")
         == _default_config["post-processing"]["price_factor"]
     )
-    assert sanitized_config.getfloat("monitor", "sampling_period") == 1
+    assert sanitized_config.getfloat("monitor", "sampling_period") == 0.1
     assert sanitized_config.get("monitor", "include_backends") == ""
     assert sanitized_config.get("monitor", "include_sensors") == ""
     assert sanitized_config.get("output", "format") == "text"
@@ -114,7 +114,7 @@ def test_sanitize_config_invalid_values():
         sanitized_config.getfloat("post-processing", "price_factor")
         == _default_config["post-processing"]["price_factor"]
     )
-    assert sanitized_config.getfloat("monitor", "sampling_period") == 1
+    assert sanitized_config.getfloat("monitor", "sampling_period") == 0.05
     assert sanitized_config.get("monitor", "include_backends") == ""
     assert sanitized_config.get("monitor", "include_sensors") == ""
     assert sanitized_config.get("output", "format") == "text"
