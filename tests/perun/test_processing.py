@@ -6,6 +6,7 @@ import pytest
 
 from perun.data_model.data import (
     DataNode,
+    LocalRegions,
     Metric,
     MetricType,
     NodeType,
@@ -365,3 +366,103 @@ def test_get_interpolated_values():
     new_t, new_x = get_interpolated_values(t, x, start, end)
     assert np.array_equal(new_t, np.array([1, 1, 2, 3, 3.5], dtype=np.float32))
     assert np.array_equal(new_x, np.array([10, 10, 20, 30, 35], dtype=np.float32))
+
+
+_NS = 1_000_000_000
+
+
+def _watt_md(unit: Unit) -> MetricMetaData:
+    return MetricMetaData(
+        unit,
+        Magnitude.ONE,
+        np.dtype("float32"),
+        np.float32(0),
+        np.finfo("float32").max,
+        np.float32(-1),
+    )
+
+
+def _host_with_power_burst(host_id: str, ranks: list[int]) -> DataNode:
+    # Sensor clock starts at 0 on every host; 400 W while the region runs (2s-4s), 100 W otherwise.
+    t = np.arange(0, 7, 0.5, dtype=np.float32)
+    p = np.where((t >= 2) & (t <= 4), 400.0, 100.0).astype(np.float32)
+    sensor = DataNode(
+        id="CPU_0",
+        type=NodeType.SENSOR,
+        device_type=DeviceType.CPU,
+        raw_data=RawData(t, p, _watt_md(Unit.SECOND), _watt_md(Unit.WATT)),
+    )
+    group = DataNode(
+        id="cpu",
+        type=NodeType.DEVICE_GROUP,
+        device_type=DeviceType.CPU,
+        nodes={"CPU_0": sensor},
+    )
+    return DataNode(
+        id=host_id,
+        type=NodeType.NODE,
+        metadata={"mpi_ranks": ranks},
+        nodes={"cpu": group},
+    )
+
+
+def _local_regions(hostname: str, start_ns: int, events_ns: list[int]) -> LocalRegions:
+    regions = LocalRegions()
+    regions.hostname = hostname
+    regions.start_time_ns = start_ns
+    regions._regions["train_step"] = events_ns
+    return regions
+
+
+def test_region_data_uses_the_clock_of_each_host():
+    # perf_counter_ns counts from boot, so two hosts have unrelated clocks. Here host-b
+    # has been up ~23 days longer than host-a. Both ranks run the region from 2s to
+    # ~4.12s after their own start.
+    start_a, start_b = 1_000 * _NS, 2_000_000 * _NS
+    offsets = [2 * _NS, 4 * _NS + 123_456_789]
+    regions = [
+        _local_regions("host-a", start_a, [start_a + o for o in offsets]),
+        _local_regions("host-b", start_b, [start_b + o for o in offsets]),
+    ]
+
+    run = DataNode(
+        id="0",
+        type=NodeType.RUN,
+        nodes={
+            "host-a": _host_with_power_burst("host-a", [0]),
+            "host-b": _host_with_power_burst("host-b", [1]),
+        },
+    )
+    run.add_region_data(regions, start_a)
+
+    raw = run.regions["train_step"].raw_data
+    np.testing.assert_allclose(raw[0], [2.0, 4.1234568], rtol=1e-6)
+    np.testing.assert_allclose(raw[1], raw[0])
+
+    process_data_node(run, _post_processing_config())
+    region = run.regions["train_step"]
+    runtime = region.metrics[MetricType.RUNTIME]
+    assert runtime.min == pytest.approx(2.1234568, rel=1e-6)
+    assert runtime.max == pytest.approx(2.1234568, rel=1e-6)
+    power = region.metrics[MetricType.POWER]
+    # Both ranks see the same power burst, so the per-call power must match.
+    assert power.min == pytest.approx(power.max)
+    assert power.min > 300
+
+
+def test_region_data_ranks_on_one_host_share_the_first_rank_start_time():
+    # Ranks on the same host share a clock; all of them use the start time of the
+    # lowest rank on the host (the one driving the sampling subprocess).
+    start = 5_000 * _NS
+    regions = [
+        _local_regions("host-a", start, [start + 1 * _NS, start + 2 * _NS]),
+        _local_regions(
+            "host-a", start + 50_000_000, [start + 3 * _NS, start + 4 * _NS]
+        ),
+    ]
+    run = DataNode(id="0", type=NodeType.RUN)
+    run.add_region_data(regions, start)
+
+    raw = run.regions["train_step"].raw_data
+    np.testing.assert_allclose(raw[0], [1.0, 2.0])
+    np.testing.assert_allclose(raw[1], [3.0, 4.0])

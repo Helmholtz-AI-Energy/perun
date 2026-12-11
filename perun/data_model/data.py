@@ -3,6 +3,7 @@
 import dataclasses
 import enum
 import logging
+import platform
 import time
 from dataclasses import asdict
 from typing import Any, Self
@@ -277,10 +278,22 @@ class RawData:
 
 
 class LocalRegions:
-    """Stores local region data while an application is being monitored."""
+    """Stores local region data while an application is being monitored.
 
-    def __init__(self) -> None:
+    Parameters
+    ----------
+    start_time_ns : int | None, optional
+        Local ``time.perf_counter_ns`` value at the start of the monitored run, by default None.
+    """
+
+    def __init__(self, start_time_ns: int | None = None) -> None:
         self._regions: dict[str, list[int]] = {}
+        # ``time.perf_counter_ns`` is a per-host monotonic clock with an arbitrary
+        # reference point (time since boot on Linux). Event timestamps are only
+        # comparable with timestamps taken on the same host, so keep track of the
+        # host and of the local start time of the monitored run.
+        self.hostname: str = platform.node()
+        self.start_time_ns: int | None = start_time_ns
 
     def add_event(self, region_name: str) -> None:
         """Mark a new event for the named region.
@@ -429,20 +442,35 @@ class DataNode:
         local_regions : list[LocalRegions]
             Gathered local regions from all MPI ranks.
         start_time : int
-            'Official' start time of the run.
+            'Official' start time of the run, from the clock of the gathering rank. Only used for
+            region data that does not carry its own host and start time.
+
+        Notes
+        -----
+        Event timestamps come from ``time.perf_counter_ns``, which is only meaningful on the host
+        it was read on. The events of every rank are made relative to the start time recorded by
+        the lowest rank on the same host, which is the rank that drives the sampling subprocess of
+        that host, so they share a time base with that host's sensor data.
         """
         self.regions = {}
         log.debug(f"Local regions: {local_regions}")
+
+        host_start_time: dict[str, int] = {}
+        for l_region in local_regions:
+            if l_region.start_time_ns is not None:
+                host_start_time.setdefault(l_region.hostname, l_region.start_time_ns)
+
         for rank, l_region in enumerate(local_regions):
             if not l_region.is_empty():
+                reference = host_start_time.get(l_region.hostname, start_time)
                 for region_name, data in l_region._regions.items():
                     if region_name not in self.regions:
                         r = Region()
                         r.id = region_name
                         self.regions[region_name] = r
 
-                    t_s = np.array(data)
-                    t_s -= start_time
+                    t_s = np.array(data, dtype=np.int64)
+                    t_s -= reference
                     t_s = t_s.astype("float32")
                     t_s *= 1e-9
                     self.regions[region_name].raw_data[rank] = t_s
