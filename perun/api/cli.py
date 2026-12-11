@@ -188,7 +188,7 @@ def _get_arg_parser() -> argparse.ArgumentParser:
         "--sampling_period",
         dest="sampling_period",
         type=float,
-        help="Sampling period in seconds. Defaults to 1 second.",
+        help="Sampling period in seconds. Defaults to 0.1 second.",
     )
     monitor_parser.add_argument(
         "--queue-timeout",
