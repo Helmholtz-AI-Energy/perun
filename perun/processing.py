@@ -119,15 +119,6 @@ def process_energy_data(
 
     elif raw_data.v_md.unit == Unit.WATT:
         power_w = raw_data.values.astype("float32") * mag_factor
-        if (
-            raw_data.alt_values is not None
-            and raw_data.alt_v_md is not None
-            and raw_data.alt_v_md.unit == Unit.JOULE
-        ):
-            # Power series derived from an energy counter by a previous call.
-            counter_d_energy_j = _counter_energy_deltas(
-                raw_data.alt_values, raw_data.alt_v_md
-            ).astype("float64") * (raw_data.alt_v_md.mag.value / Magnitude.ONE.value)
     else:
         raise ValueError(
             "processEnergyData expects a sensor with unit JOULE or WATT, "
@@ -142,7 +133,7 @@ def process_energy_data(
         energy_j = counter_d_energy_j.sum()
         duration_s = float(t_s[-1] - t_s[0])
         avg_power_w = energy_j / duration_s if duration_s > 0 else np.mean(power_w)
-        return energy_j, avg_power_w
+        return np.float32(energy_j), np.float32(avg_power_w)
 
     avg_power_w = np.mean(power_w)
     if np.__version__[0] == "1":

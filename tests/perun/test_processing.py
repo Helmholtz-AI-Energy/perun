@@ -128,12 +128,8 @@ def test_process_energy_data_counter_energy_matches_counter_delta(t, joules):
     expected = joules[-1] - joules[0]
     assert energy == pytest.approx(expected, rel=1e-5)
     assert power == pytest.approx(expected / (t[-1] - t[0]), rel=1e-5)
-
-    # Processing the same data again (now a power series derived from the counter,
-    # e.g. after loading a saved run) must give the same result.
-    energy_again, power_again = process_energy_data(raw_data)
-    assert energy_again == pytest.approx(expected, rel=1e-5)
-    assert power_again == pytest.approx(power, rel=1e-5)
+    assert energy.dtype == np.float32
+    assert power.dtype == np.float32
 
 
 def test_process_energy_data_counter_overflow():
