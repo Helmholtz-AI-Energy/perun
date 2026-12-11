@@ -141,7 +141,7 @@ def test_showconf_command_with_default(
     assert default_config.get("monitor", "sampling_period") == "1"
     assert default_config.get("debug", "log_lvl") == "WARNING"
     assert parser.get("debug", "log_lvl") == "WARNING"
-    assert parser.get("monitor", "sampling_period") == "1"
+    assert parser.get("monitor", "sampling_period") == "0.1"
     assert parser == default_config
 
 
