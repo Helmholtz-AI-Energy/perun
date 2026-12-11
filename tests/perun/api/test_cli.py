@@ -119,7 +119,7 @@ def test_showconf_command_with_default(
     assert parser.get("debug", "log_lvl") == "ERROR"
     assert parser != default_config
 
-    default_config.set("monitor", "sampling_period", "1")
+    default_config.set("monitor", "sampling_period", "0.1")
     processor_out = subprocess.run(
         [
             "perun",
@@ -138,7 +138,7 @@ def test_showconf_command_with_default(
     parser = configparser.ConfigParser(allow_no_value=True)
     parser.read_string(processor_out)
 
-    assert default_config.get("monitor", "sampling_period") == "1"
+    assert default_config.get("monitor", "sampling_period") == "0.1"
     assert default_config.get("debug", "log_lvl") == "WARNING"
     assert parser.get("debug", "log_lvl") == "WARNING"
     assert parser.get("monitor", "sampling_period") == "0.1"
