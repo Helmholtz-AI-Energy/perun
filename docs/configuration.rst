@@ -20,7 +20,7 @@ Options
     "post-processing", "price_factor", 0.2678, "Power to Currency conversion factor (Currency/kWh). Calculated for each run. Source : https://www.stromauskunft.de/strompreise/. Default value from Germany (20.05.2025)"
     "post-processing", "price_unit", €, "Currency Icon"
 
-    "monitor", "sampling_period", 1, "Seconds between measurements"
+    "monitor", "sampling_period", 0.1, "Seconds between measurements"
     "monitor", "include_backends", "", "Space separated list of backends to include during monitoring. If empty, all backends will be included. Cannot be used together with `exclude_backends`."
     "monitor", "exclude_backends", "", "Space separated list of backends to exclude during monitoring. If empty, all backends will be included. Cannot be used together with `include_backends`."
     "monitor", "include_sensors", "", "Space separated list of sensors to include during monitoring. Allows partial matches (for an exact match write e.g. '^CPU_FREQ_1$'). If empty, all sensors will be included. Cannot be used together with `exclude_sensors`."
