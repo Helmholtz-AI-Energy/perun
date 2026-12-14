@@ -259,16 +259,16 @@ class RawData:
         v_md = MetricMetaData.from_dict(raw_data_dict["v_md"])
         alt_v_md = (
             MetricMetaData.from_dict(raw_data_dict["alt_v_md"])
-            if "alt_v_md" in raw_data_dict
+            if raw_data_dict.get("alt_v_md") is not None
             else None
         )
         alt_v_dtype = alt_v_md.dtype if alt_v_md else None
         return cls(
             timesteps=np.array(raw_data_dict["timesteps"], dtype=t_md.dtype),
-            values=np.array(raw_data_dict["values"], dtype=t_md.dtype),
+            values=np.array(raw_data_dict["values"], dtype=v_md.dtype),
             alt_values=(
                 np.array(raw_data_dict["alt_values"], dtype=alt_v_dtype)
-                if "alt_values" in raw_data_dict
+                if raw_data_dict.get("alt_values") is not None
                 else None
             ),
             t_md=t_md,
@@ -349,6 +349,7 @@ class Region:
         result: dict[str, Any] = {
             "id": self.id,
             "raw_data": self.raw_data,
+            "processed": self.processed,
         }
 
         result["runs_per_rank"] = (
@@ -374,8 +375,20 @@ class Region:
         """
         region_obj = cls()
         region_obj.id = region_dictionary["id"]
-        region_obj.raw_data = region_dictionary["raw_data"]
-        region_obj.processed = region_dictionary["processed"]
+        # JSON object keys are strings, and the event arrays come back as lists.
+        region_obj.raw_data = {
+            int(rank): np.asarray(events, dtype="float32")
+            for rank, events in region_dictionary["raw_data"].items()
+        }
+        # Files written before ``processed`` was serialized only carry metrics
+        # for processed regions.
+        region_obj.processed = region_dictionary.get(
+            "processed", bool(region_dictionary.get("metrics"))
+        )
+        if region_dictionary.get("runs_per_rank"):
+            region_obj.runs_per_rank = Stats.from_dict(
+                region_dictionary["runs_per_rank"]
+            )
         if region_obj.processed:
             region_obj.metrics = {
                 MetricType(metric["type"]): Stats.from_dict(metric)
@@ -507,9 +520,9 @@ class DataNode:
             "deviceType": self.device_type,
             "processed": self.processed,
         }
-        results_dict["nodes"] = (
-            {key: value.to_dict(include_raw_data) for key, value in self.nodes.items()},
-        )
+        results_dict["nodes"] = {
+            key: value.to_dict(include_raw_data) for key, value in self.nodes.items()
+        }
 
         if include_raw_data and self.raw_data:
             results_dict["raw_data"] = dataclasses.asdict(self.raw_data)
@@ -531,34 +544,34 @@ class DataNode:
             DataNode object.
         """
         type = NodeType(results_dict["type"])
+        nodes_dict = results_dict["nodes"]
+        # Files written by older versions wrap the children in a one element list.
+        if isinstance(nodes_dict, list):
+            nodes_dict = nodes_dict[0] if nodes_dict else {}
         new_results = cls(
             id=results_dict["id"],
             type=type,
             metadata=results_dict["metadata"],
-            nodes={
-                key: DataNode.from_dict(node)
-                for key, node in results_dict["nodes"].items()
-            },
+            nodes={key: DataNode.from_dict(node) for key, node in nodes_dict.items()},
             processed=results_dict["processed"],
         )
-        if "deviceType" in results_dict:
+        if results_dict.get("deviceType") is not None:
             new_results.device_type = DeviceType(results_dict["deviceType"])
 
-        if "metrics" in results_dict:
-            if type == NodeType.MULTI_RUN:
-                new_results.metrics = {
-                    MetricType(type): Stats.from_dict(metric_dict)
-                    for type, metric_dict in results_dict["metrics"].items()
-                }
-            else:
-                new_results.metrics = {
-                    MetricType(type): Metric.from_dict(metric_dict)
-                    for type, metric_dict in results_dict["metrics"].items()
-                }
-        if "raw_data" in results_dict:
+        if results_dict.get("metrics"):
+            # APP and MULTI_RUN nodes store Stats, every other node stores Metric.
+            new_results.metrics = {
+                MetricType(type): (
+                    Stats.from_dict(metric_dict)
+                    if "sum" in metric_dict
+                    else Metric.from_dict(metric_dict)
+                )
+                for type, metric_dict in results_dict["metrics"].items()
+            }
+        if results_dict.get("raw_data") is not None:
             new_results.raw_data = RawData.from_dict(results_dict["raw_data"])
 
-        if "regions" in results_dict:
+        if results_dict.get("regions"):
             new_results.regions = {
                 region_name: Region.from_dict(region_dict)
                 for region_name, region_dict in results_dict["regions"].items()
