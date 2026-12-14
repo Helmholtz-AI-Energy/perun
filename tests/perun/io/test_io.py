@@ -88,7 +88,9 @@ def _app_with_regions():
         run = DataNode(id=run_id, type=NodeType.RUN, nodes={"host-a": host})
         regions = LocalRegions(start_time_ns=start_ns)
         regions.hostname = "host-a"
-        regions._regions = {"train_step": [start_ns + 200_000_000, start_ns + 500_000_000]}
+        regions._regions = {
+            "train_step": [start_ns + 200_000_000, start_ns + 500_000_000]
+        }
         run.add_region_data([regions], start_ns)
         runs[run_id] = process_data_node(run, config)
 
