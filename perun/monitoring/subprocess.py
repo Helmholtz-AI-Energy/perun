@@ -335,7 +335,11 @@ def perun_subprocess(
         elif close_event.is_set():
             monitoring = False
         else:
-            time.sleep(sampling_period / 2)
+            # Block on the start event instead of sleeping: the application
+            # starts as soon as start_event is set, so a plain sleep here
+            # would delay the first sample by up to half a sampling period
+            # and drop that energy from the run.
+            start_event.wait(sampling_period / 2)
 
     log.info("Close event recived.")
 
