@@ -162,6 +162,9 @@ def value2_mean_std_str(stats: Stats) -> str:
 # cumulative ENERGY metrics are intentionally absent: a per-sample min/max is
 # not meaningful for them.
 _RAW_METRIC_SOURCES: dict[Any, tuple[Any, tuple[Any, ...]]] = {}
+# Metrics that add up across sensors (power, memory). Their raw statistics are
+# taken from the per-timestep sum over all matching sensors.
+_SUMMED_RAW_METRICS: set[Any] = set()
 
 
 def _init_raw_metric_sources() -> dict[Any, tuple[Any, tuple[Any, ...]]]:
@@ -196,7 +199,47 @@ def _init_raw_metric_sources() -> dict[Any, tuple[Any, tuple[Any, ...]]]:
         MetricType.DRAM_MEM: (Unit.BYTE, (DeviceType.RAM,)),
         MetricType.OTHER_MEM: (Unit.BYTE, (DeviceType.OTHER,)),
     }
+    _SUMMED_RAW_METRICS.update(
+        {
+            MetricType.POWER,
+            MetricType.CPU_POWER,
+            MetricType.GPU_POWER,
+            MetricType.DRAM_POWER,
+            MetricType.OTHER_POWER,
+            MetricType.GPU_MEM,
+            MetricType.DRAM_MEM,
+            MetricType.OTHER_MEM,
+        }
+    )
     return _RAW_METRIC_SOURCES
+
+
+def _sum_series(times: list[np.ndarray], series: list[np.ndarray]) -> np.ndarray:
+    """Sum several sensor time-series sample by sample.
+
+    Series that do not share the time steps of the first one are linearly
+    interpolated onto them.
+
+    Parameters
+    ----------
+    times : list[np.ndarray]
+        Time steps (in seconds) of each series.
+    series : list[np.ndarray]
+        Values of each series.
+
+    Returns
+    -------
+    np.ndarray
+        Summed series on the time steps of the first series.
+    """
+    ref_t = times[0]
+    total = series[0].astype("float64")
+    for t, values in zip(times[1:], series[1:], strict=True):
+        if t.shape == ref_t.shape and np.array_equal(t, ref_t):
+            total = total + values
+        else:
+            total = total + np.interp(ref_t, t, values)
+    return total
 
 
 def _sensor_power_series(raw_data: Any) -> np.ndarray:
@@ -257,6 +300,7 @@ def raw_metric_stats(
     unit, device_types = sources[metric_type]
 
     series: list[np.ndarray] = []
+    times: list[np.ndarray] = []
     result_md: MetricMetaData | None = None
 
     def _collect(n: Any) -> None:
@@ -295,6 +339,10 @@ def raw_metric_stats(
                     )
             if values.size > 0:
                 series.append(values)
+                times.append(
+                    rd.timesteps.astype("float64")
+                    * (rd.t_md.mag.value / Magnitude.ONE.value)
+                )
         else:
             for child in n.nodes.values():
                 _collect(child)
@@ -304,7 +352,14 @@ def raw_metric_stats(
     if not series or result_md is None:
         return None
 
-    all_values = np.concatenate(series)
+    if metric_type in _SUMMED_RAW_METRICS:
+        # Power and memory of a group are the sum over its sensors (the
+        # aggregated metric on the node uses AggregateType.SUM), so min/mean/max
+        # must come from the summed time-series, not from the samples of the
+        # individual sensors.
+        all_values = _sum_series(times, series)
+    else:
+        all_values = np.concatenate(series)
     return (
         all_values.min(),
         all_values.mean(),
