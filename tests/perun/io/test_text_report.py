@@ -158,6 +158,53 @@ def test_raw_metric_stats_from_sensor_series():
     assert float(r_mean) == pytest.approx(35.0)
 
 
+def _make_cpu_power_sensor(sensor_id: str, values: list[float]) -> DataNode:
+    raw = RawData(
+        timesteps=np.arange(len(values), dtype=np.float32),
+        values=np.array(values, dtype=np.float32),
+        t_md=_second_md(),
+        v_md=MetricMetaData(
+            Unit.WATT,
+            Magnitude.ONE,
+            np.dtype("float32"),
+            np.float32(0),
+            np.float32(1000),
+            np.float32(-1),
+        ),
+    )
+    node = DataNode(
+        id=sensor_id,
+        type=NodeType.SENSOR,
+        raw_data=raw,
+        device_type=DeviceType.CPU,
+    )
+    return process_sensor_data(node)
+
+
+def test_raw_metric_stats_sums_power_across_sensors():
+    # Two CPU packages: the group's power is their sum (AggregateType.SUM), so
+    # min/mean/max must describe the summed series, consistent with the "avg"
+    # column taken from the aggregated metric.
+    s1 = _make_cpu_power_sensor("CPU_0_package-0", [50.0, 60.0, 70.0, 60.0])
+    s2 = _make_cpu_power_sensor("CPU_1_package-1", [40.0, 50.0, 55.0, 45.0])
+    device_group = DataNode(
+        id="cpu",
+        type=NodeType.DEVICE_GROUP,
+        nodes={s1.id: s1, s2.id: s2},
+        device_type=DeviceType.CPU,
+    )
+
+    result = raw_metric_stats(device_group, MetricType.POWER)
+    assert result is not None
+    r_min, r_mean, r_max, _ = result
+    assert float(r_min) == pytest.approx(90.0)
+    assert float(r_mean) == pytest.approx(107.5)
+    assert float(r_max) == pytest.approx(125.0)
+    assert float(r_max) >= float(
+        s1.metrics[MetricType.POWER].value + s2.metrics[MetricType.POWER].value
+    )
+
+
 def test_raw_metric_stats_returns_none_for_non_series_metric():
     s1 = _make_cpu_util_sensor("CPU_UTIL_0", [10.0, 20.0])
     device_group = DataNode(
