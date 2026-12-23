@@ -245,7 +245,7 @@ To get a quick overview of the current configuration that perun is using, use th
     price_unit = €
 
     [monitor]
-    sampling_period = 1
+    sampling_period = 0.1
     include_backends =
     include_sensors =
     exclude_backends =

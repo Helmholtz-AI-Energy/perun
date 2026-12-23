@@ -23,7 +23,7 @@ _default_config: Mapping[str, Mapping[str, Any]] = {
         "price_unit": "€",
     },
     "monitor": {
-        "sampling_period": 1,
+        "sampling_period": 0.1,
         "queue_timeout": 60,  # Seconds to wait for a result from the monitoring subprocess before considering it failed
         "include_backends": "",
         "include_sensors": "",
@@ -188,16 +188,16 @@ def sanitize_config(config: configparser.ConfigParser) -> configparser.ConfigPar
     # Ensure that the monitoring options are valid
     try:
         sampling_period = config.getfloat("monitor", "sampling_period")
-        if sampling_period < 0.1:
+        if sampling_period < 0.001:
             log.warning(
-                f"Invalid sampling period {sampling_period}. Should be a number higher than 0.1 . Defaulting to 1."
+                f"Invalid sampling period {sampling_period}. Should be a number higher than 0.001 . Defaulting to 0.1."
             )
-            config.set("monitor", "sampling_period", "1")
+            config.set("monitor", "sampling_period", "0.1")
     except ValueError:
         log.warning(
-            "Invalid sampling period. Should be a number higher than 0.1 . Defaulting to 1."
+            "Invalid sampling period. Should be a number higher than 0.001 . Defaulting to 0.1."
         )
-        config.set("monitor", "sampling_period", "1")
+        config.set("monitor", "sampling_period", "0.1")
 
     # Ensure only the include or exclude options are set
     include_backends = config.get("monitor", "include_backends")
