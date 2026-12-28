@@ -226,10 +226,12 @@ def test_process_sensor_data():
     assert sensor_data.metrics[MetricType.POWER].value == pytest.approx(10.0)
 
 
-def _io_raw_data(values):
-    """Build a RawData for a cumulative byte counter sampled every second."""
+def _io_raw_data(values, timesteps=None):
+    """Build a RawData for a cumulative byte counter, by default sampled every second."""
+    if timesteps is None:
+        timesteps = np.arange(len(values))
     return RawData(
-        timesteps=np.arange(len(values), dtype=np.float32),
+        timesteps=np.array(timesteps, dtype=np.float32),
         values=np.array(values, dtype=np.uint64),
         t_md=MetricMetaData(
             Unit.SECOND,
@@ -260,13 +262,32 @@ def test_process_io_data_constant_rate():
 
 
 def test_process_io_data_variable_rate():
-    # Non-uniform increments still yield the mean bandwidth.
+    # Non-uniform increments still yield the total bytes over the elapsed time.
     raw_data = _io_raw_data([0, 50, 250, 300])
     total_bytes, avg_bandwidth = process_io_data(raw_data)
-    # increments: 50, 200, 50 -> per-second bandwidth [50, 50, 200, 50]
-    # (the first value is duplicated), mean = 87.5 B/s
-    assert avg_bandwidth == pytest.approx(87.5)
+    assert avg_bandwidth == pytest.approx(100.0)
     assert total_bytes == pytest.approx(300.0)
+
+
+@pytest.mark.parametrize(
+    "t, counter",
+    [
+        # All data is read in the first interval.
+        ([0, 1, 2, 3], [0, 900, 900, 900]),
+        # Burst right before the end, the run ends 50 ms after the last sample.
+        ([0, 1, 2, 2.05], [0, 0, 100, 600]),
+        # Counter that is already large when the run starts.
+        ([0, 1, 2], [2**40, 2**40 + 1000, 2**40 + 5000]),
+    ],
+)
+def test_process_io_data_matches_counter_delta(t, counter):
+    raw_data = _io_raw_data(counter, t)
+    total_bytes, avg_bandwidth = process_io_data(raw_data)
+    expected = counter[-1] - counter[0]
+    assert total_bytes == pytest.approx(expected, rel=1e-5)
+    assert avg_bandwidth == pytest.approx(expected / (t[-1] - t[0]), rel=1e-5)
+    assert total_bytes.dtype == np.float32
+    assert avg_bandwidth.dtype == np.float32
 
 
 def test_process_io_data_stores_counter_as_alt_values():

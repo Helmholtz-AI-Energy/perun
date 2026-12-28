@@ -163,6 +163,10 @@ def process_io_data(
     ``raw_data.alt_v_md`` and ``raw_data.values`` / ``raw_data.v_md`` are
     replaced with the bandwidth series (unit ``BYTES_PER_SECOND``).
 
+    For byte counters, the total over the whole series is the counter difference
+    between the first and last sample, and the average bandwidth is that total
+    divided by the elapsed time.
+
     Using the start and end parameters the results can be limited to certain
     areas of the application run.
 
@@ -185,10 +189,15 @@ def process_io_data(
     t_s *= raw_data.t_md.mag.value / Magnitude.ONE.value
     mag_factor = raw_data.v_md.mag.value / Magnitude.ONE.value
 
+    # Bytes transferred between consecutive samples, if the sensor is a byte counter.
+    counter_d_bytes: npt.NDArray | None = None
+
     if raw_data.v_md.unit == Unit.BYTE:
         # Cumulative byte counter -> bytes transferred between samples.
         bytes_v = raw_data.values
-        d_bytes = np.diff(bytes_v).astype("float32")
+        d_counter = np.diff(bytes_v)
+        counter_d_bytes = d_counter.astype("float64") * mag_factor
+        d_bytes = d_counter.astype("float32")
 
         dt = np.diff(t_s)
         # Guard against division by zero for samples taken at the (nearly) same
@@ -226,6 +235,16 @@ def process_io_data(
         )
     if start and end:
         t_s, bandwidth_bps = get_interpolated_values(t_s, bandwidth_bps, start, end)
+    elif counter_d_bytes is not None and len(t_s) > 1:
+        # Same as in process_energy_data: the counter already holds the exact
+        # number of bytes, re-integrating the bandwidth series would mis-weight
+        # the first and last intervals.
+        total_bytes = counter_d_bytes.sum()
+        duration_s = float(t_s[-1] - t_s[0])
+        avg_bandwidth_bps = (
+            total_bytes / duration_s if duration_s > 0 else np.mean(bandwidth_bps)
+        )
+        return np.float32(total_bytes), np.float32(avg_bandwidth_bps)
 
     avg_bandwidth_bps = np.mean(bandwidth_bps)
     if np.__version__[0] == "1":
