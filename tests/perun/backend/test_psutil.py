@@ -67,6 +67,29 @@ def test_cpu_usage_sensor_reads_percent(backend):
     assert 0.0 <= value <= 100.0
 
 
+def test_cpu_usage_sensors_share_one_measurement_per_sample(backend, monkeypatch):
+    # psutil.cpu_percent returns the usage since its last call. If every sensor
+    # called it, only the first one would cover the whole sampling period.
+    samples = iter([[10.0, 20.0, 30.0], [40.0, 50.0, 60.0]])
+    monkeypatch.setattr(
+        "perun.backend.psutil.psutil.cpu_percent", lambda percpu: next(samples)
+    )
+    callbacks = [backend._get_callback(f"CPU_USAGE_{i}") for i in (2, 0, 1)]
+
+    assert [float(read()) for read in callbacks] == [30.0, 10.0, 20.0]
+    assert [float(read()) for read in callbacks] == [60.0, 40.0, 50.0]
+
+
+def test_cpu_usage_single_sensor_is_updated(backend, monkeypatch):
+    samples = iter([[10.0, 20.0], [30.0, 40.0]])
+    monkeypatch.setattr(
+        "perun.backend.psutil.psutil.cpu_percent", lambda percpu: next(samples)
+    )
+    read = backend._get_callback("CPU_USAGE_1")
+
+    assert [float(read()), float(read())] == [20.0, 40.0]
+
+
 def test_get_callback_invalid_device_raises(backend):
     with pytest.raises(ValueError):
         backend._get_callback("NOT_A_REAL_DEVICE")

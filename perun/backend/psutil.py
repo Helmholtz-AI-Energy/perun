@@ -25,6 +25,7 @@ class PSUTILBackend(Backend):
         psutil.disk_io_counters.cache_clear()  # ty: ignore[missing-attribute]
         psutil.net_io_counters.cache_clear()  # ty: ignore[missing-attribute]
         self._metadata = {"source": f"psutil {psutil.__version__}"}
+        self._cpu_usage: dict[int, float] = {}
         self._sensors = self._find_sensors()
 
     def close(self) -> None:
@@ -87,6 +88,27 @@ class PSUTILBackend(Backend):
         """
         return self._sensors
 
+    def _read_cpu_usage(self, cpu_id: int) -> float:
+        """Return the usage of a single CPU since its last reading.
+
+        ``psutil.cpu_percent`` measures the usage of all CPUs since its last call, so it must only be called
+        once per sample. The values are kept until each CPU has been read, and a new measurement is taken when
+        the value of a CPU was already used.
+
+        Parameters
+        ----------
+        cpu_id : int
+            Index of the CPU.
+
+        Returns
+        -------
+        float
+            CPU usage in percent.
+        """
+        if cpu_id not in self._cpu_usage:
+            self._cpu_usage = dict(enumerate(psutil.cpu_percent(percpu=True)))
+        return self._cpu_usage.pop(cpu_id)
+
     def _get_callback(self, device: str) -> Callable[[], Number]:
         """Return measuring function for each device."""
         if device == "RAM_USAGE":
@@ -98,7 +120,7 @@ class PSUTILBackend(Backend):
             cpu_id = int(device.split("_")[-1])
 
             def func() -> Number:
-                return np.float32(psutil.cpu_percent(percpu=True)[cpu_id])
+                return np.float32(self._read_cpu_usage(cpu_id))
 
         elif device.startswith("DISK_READ_BYTES_"):
             disk_id = device.split("_")[-1]
