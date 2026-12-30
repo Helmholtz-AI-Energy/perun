@@ -1,3 +1,5 @@
+import json
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -5,6 +7,7 @@ import pytest
 from perun.data_model.data import DataNode, MetricType, NodeType, RawData
 from perun.data_model.measurement_type import Magnitude, MetricMetaData, Unit
 from perun.data_model.sensor import DeviceType
+from perun.io.bench import export_bench
 from perun.io.text_report import (
     DEFAULT_REGION_METRICS,
     DEFAULT_TABLE_METRICS,
@@ -156,6 +159,160 @@ def test_raw_metric_stats_from_sensor_series():
     assert float(r_min) == pytest.approx(10.0)
     assert float(r_max) == pytest.approx(60.0)
     assert float(r_mean) == pytest.approx(35.0)
+
+
+def _make_cpu_power_sensor(sensor_id: str, values: list[float]) -> DataNode:
+    raw = RawData(
+        timesteps=np.arange(len(values), dtype=np.float32),
+        values=np.array(values, dtype=np.float32),
+        t_md=_second_md(),
+        v_md=MetricMetaData(
+            Unit.WATT,
+            Magnitude.ONE,
+            np.dtype("float32"),
+            np.float32(0),
+            np.float32(1000),
+            np.float32(-1),
+        ),
+    )
+    node = DataNode(
+        id=sensor_id,
+        type=NodeType.SENSOR,
+        raw_data=raw,
+        device_type=DeviceType.CPU,
+    )
+    return process_sensor_data(node)
+
+
+def test_raw_metric_stats_sums_power_across_sensors():
+    # Two CPU packages: the group's power is their sum (AggregateType.SUM), so
+    # min/mean/max must describe the summed series, consistent with the "avg"
+    # column taken from the aggregated metric.
+    s1 = _make_cpu_power_sensor("CPU_0_package-0", [50.0, 60.0, 70.0, 60.0])
+    s2 = _make_cpu_power_sensor("CPU_1_package-1", [40.0, 50.0, 55.0, 45.0])
+    device_group = DataNode(
+        id="cpu",
+        type=NodeType.DEVICE_GROUP,
+        nodes={s1.id: s1, s2.id: s2},
+        device_type=DeviceType.CPU,
+    )
+
+    result = raw_metric_stats(device_group, MetricType.POWER)
+    assert result is not None
+    r_min, r_mean, r_max, _ = result
+    assert float(r_min) == pytest.approx(90.0)
+    assert float(r_mean) == pytest.approx(107.5)
+    assert float(r_max) == pytest.approx(125.0)
+    assert float(r_max) >= float(
+        s1.metrics[MetricType.POWER].value + s2.metrics[MetricType.POWER].value
+    )
+
+
+def test_raw_metric_stats_rejects_mismatched_timesteps():
+    # Summing series with different time steps has no well-defined result, so
+    # raw_metric_stats only accepts sensors that share them (one device group).
+    s1 = _make_cpu_power_sensor("CPU_0_package-0", [100.0, 100.0, 100.0, 100.0])
+    s2 = _make_cpu_power_sensor(
+        "CPU_1_package-1", [100.0, 100.0, 100.0, 100.0, 300.0, 300.0]
+    )
+    device_group = DataNode(
+        id="cpu",
+        type=NodeType.DEVICE_GROUP,
+        nodes={s1.id: s1, s2.id: s2},
+        device_type=DeviceType.CPU,
+    )
+    with pytest.raises(ValueError, match="different time steps"):
+        raw_metric_stats(device_group, MetricType.POWER)
+
+
+def _make_cpu_energy_counter_sensor(sensor_id: str, values: list[float]) -> DataNode:
+    raw = RawData(
+        timesteps=np.arange(len(values), dtype=np.float32),
+        values=np.array(values, dtype=np.float32),
+        t_md=_second_md(),
+        v_md=MetricMetaData(
+            Unit.JOULE,
+            Magnitude.ONE,
+            np.dtype("float32"),
+            np.float32(0),
+            np.float32(1e9),
+            np.float32(-1),
+        ),
+    )
+    node = DataNode(
+        id=sensor_id,
+        type=NodeType.SENSOR,
+        raw_data=raw,
+        device_type=DeviceType.CPU,
+    )
+    return process_sensor_data(node)
+
+
+def _build_counter_multirun_tree() -> DataNode:
+    s1 = _make_cpu_energy_counter_sensor("CPU_0_package-0", [0.0, 100.0, 150.0, 200.0])
+    power = s1.metrics[MetricType.POWER]
+    device_group = DataNode(
+        id="cpu",
+        type=NodeType.DEVICE_GROUP,
+        nodes={s1.id: s1},
+        device_type=DeviceType.CPU,
+        metrics={MetricType.POWER: power},
+    )
+    host = DataNode(
+        id="host0",
+        type=NodeType.NODE,
+        nodes={device_group.id: device_group},
+        metrics={MetricType.POWER: power},
+    )
+    run = DataNode(
+        id="0",
+        type=NodeType.RUN,
+        nodes={host.id: host},
+        metrics={MetricType.POWER: power},
+    )
+    mr = DataNode(
+        id="mr0",
+        type=NodeType.MULTI_RUN,
+        nodes={run.id: run},
+        metadata={
+            "benchmarking.metrics": "power",
+            "benchmarking.region_metrics": "power",
+            "benchmarking.group_by": "device",
+            "benchmarking.metric_stats": "avg,min,max",
+            "benchmarking.units.joule": "",
+            "benchmarking.units.second": "",
+            "benchmarking.units.watt": "",
+            "benchmarking.units.percent": "",
+            "benchmarking.units.byte": "",
+        },
+        processed=True,
+    )
+    return DataNode(
+        id="app",
+        type=NodeType.APP,
+        nodes={mr.id: mr},
+        metadata={
+            "creation_dt": "2026-01-01T00:00:00",
+            "last_execution_dt": "2026-01-01T00:00:00",
+        },
+        processed=True,
+    )
+
+
+def test_bench_device_avg_matches_text_report_for_energy_counter():
+    # Counter 0/100/150/200 J at 0-3 s: the aggregated power is 200 J / 3 s =
+    # 66.67 W, while the mean of the derived power series (100, 100, 50, 50) is
+    # 75 W. Both reports must show the aggregated value as the average.
+    app = _build_counter_multirun_tree()
+
+    report = text_report(app, "mr0")
+    assert "|  66.667 W |  50.000 W | 100.000 W |" in report
+
+    entries = {e["name"]: e for e in json.loads(export_bench(app, "mr0"))}
+    prefix = "app_mr0 - host0/cpu POWER"
+    assert entries[f"{prefix} (avg)"]["value"] == pytest.approx(200.0 / 3.0)
+    assert entries[f"{prefix} (min)"]["value"] == pytest.approx(50.0)
+    assert entries[f"{prefix} (max)"]["value"] == pytest.approx(100.0)
 
 
 def test_raw_metric_stats_returns_none_for_non_series_metric():

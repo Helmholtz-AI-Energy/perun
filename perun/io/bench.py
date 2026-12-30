@@ -189,9 +189,10 @@ def _append_device_stats(
 ) -> None:
     """Append per-device min/max/avg benchmark entries from raw sensor data.
 
-    For every host and device group in each run, the requested statistics are
-    computed directly from the underlying sensor time-series (see
-    :func:`perun.io.util.raw_metric_stats`) and emitted as individual benchmark
+    For every host and device group in each run, min and max are computed
+    directly from the underlying sensor time-series (see
+    :func:`perun.io.util.raw_metric_stats`) and avg is the group's aggregated
+    metric, as in the text report. They are emitted as individual benchmark
     entries named ``<app>_<mr> - <host>/<device> <METRIC> (<stat>)``.
     """
     want_min = "min" in metric_stats
@@ -212,12 +213,17 @@ def _append_device_stats(
                         f"{data_node.id}_{mr_node.id} - "
                         f"{host_node.id}/{device_group.id} {metric_type.name}"
                     )
-                    if want_avg:
+                    # Like the text report, the average is the aggregated metric
+                    # of the group (e.g. energy / elapsed time for energy
+                    # counters), not the mean of the derived power series.
+                    if want_avg and metric_type in device_group.metrics:
+                        m = device_group.metrics[metric_type]
+                        avg_value = m.value * (m.metric_md.mag.value / r_md.mag.value)
                         metric_dict.append(
                             {
                                 "name": f"{prefix} (avg)",
                                 "unit": unit_str,
-                                "value": r_mean / tfactor,
+                                "value": avg_value / tfactor,
                             }
                         )
                     if want_min:

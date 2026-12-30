@@ -162,17 +162,29 @@ def value2_mean_std_str(stats: Stats) -> str:
 # cumulative ENERGY metrics are intentionally absent: a per-sample min/max is
 # not meaningful for them.
 _RAW_METRIC_SOURCES: dict[Any, tuple[Any, tuple[Any, ...]]] = {}
+# Metrics that add up across sensors (power, memory). Their raw statistics are
+# taken from the per-timestep sum over all matching sensors. Built together
+# with _RAW_METRIC_SOURCES; read it through _init_raw_metric_sources().
+_SUMMED_RAW_METRICS: frozenset[Any] = frozenset()
 
 
-def _init_raw_metric_sources() -> dict[Any, tuple[Any, tuple[Any, ...]]]:
-    """Build (and cache) the metric -> (unit, device types) lookup table.
+def _init_raw_metric_sources() -> tuple[
+    dict[Any, tuple[Any, tuple[Any, ...]]], frozenset[Any]
+]:
+    """Build (and cache) the raw metric lookup tables.
 
     Done lazily to avoid importing the data model enums at module import time
     in a way that could create import cycles.
+
+    Returns
+    -------
+    tuple[dict, frozenset]
+        The metric -> (unit, device types) table, and the set of metrics whose
+        sensor series are summed per time step.
     """
-    global _RAW_METRIC_SOURCES
+    global _RAW_METRIC_SOURCES, _SUMMED_RAW_METRICS
     if _RAW_METRIC_SOURCES:
-        return _RAW_METRIC_SOURCES
+        return _RAW_METRIC_SOURCES, _SUMMED_RAW_METRICS
 
     from perun.data_model.data import MetricType
     from perun.data_model.sensor import DeviceType
@@ -196,7 +208,54 @@ def _init_raw_metric_sources() -> dict[Any, tuple[Any, tuple[Any, ...]]]:
         MetricType.DRAM_MEM: (Unit.BYTE, (DeviceType.RAM,)),
         MetricType.OTHER_MEM: (Unit.BYTE, (DeviceType.OTHER,)),
     }
-    return _RAW_METRIC_SOURCES
+    _SUMMED_RAW_METRICS = frozenset(
+        {
+            MetricType.POWER,
+            MetricType.CPU_POWER,
+            MetricType.GPU_POWER,
+            MetricType.DRAM_POWER,
+            MetricType.OTHER_POWER,
+            MetricType.GPU_MEM,
+            MetricType.DRAM_MEM,
+            MetricType.OTHER_MEM,
+        }
+    )
+    return _RAW_METRIC_SOURCES, _SUMMED_RAW_METRICS
+
+
+def _sum_series(times: list[np.ndarray], series: list[np.ndarray]) -> np.ndarray:
+    """Sum several sensor time-series sample by sample.
+
+    All series must share the same time steps, as the sensors of a device
+    group do: they are read by the same sampling loop.
+
+    Parameters
+    ----------
+    times : list[np.ndarray]
+        Time steps (in seconds) of each series.
+    series : list[np.ndarray]
+        Values of each series.
+
+    Returns
+    -------
+    np.ndarray
+        Summed series.
+
+    Raises
+    ------
+    ValueError
+        If the series do not all share the time steps of the first one.
+    """
+    ref_t = times[0]
+    total = series[0].astype("float64")
+    for t, values in zip(times[1:], series[1:], strict=True):
+        if t.shape != ref_t.shape or not np.array_equal(t, ref_t):
+            raise ValueError(
+                "Cannot sum sensor series with different time steps; "
+                "raw_metric_stats expects the sensors of a single device group."
+            )
+        total = total + values
+    return total
 
 
 def _sensor_power_series(raw_data: Any) -> np.ndarray:
@@ -230,16 +289,17 @@ def raw_metric_stats(
 ) -> tuple[Number, Number, Number, MetricMetaData] | None:
     """Compute (min, mean, max, metadata) for a metric from raw sensor data.
 
-    The statistics are taken directly from the underlying sensor time-series
-    found beneath ``node`` (a host, device-group or run node), which is exactly
-    the raw data recorded during monitoring. Returns ``None`` when the metric
-    has no per-sample series (e.g. RUNTIME, ENERGY) or no matching sensor data
-    is available.
+    The statistics are taken directly from the sensor time-series of a device
+    group, which is exactly the raw data recorded during monitoring. Power and
+    memory are summed over the group's sensors per time step, so the sensors
+    must share their time steps. Returns ``None`` when the metric has no
+    per-sample series (e.g. RUNTIME, ENERGY) or no matching sensor data is
+    available.
 
     Parameters
     ----------
     node : DataNode
-        Any node in the tree; its sensor descendants are searched.
+        A device group node; its sensor children are used.
     metric_type : MetricType
         The metric whose raw statistics are requested.
 
@@ -247,16 +307,22 @@ def raw_metric_stats(
     -------
     tuple | None
         ``(min, mean, max, metric_md)`` in base magnitude, or ``None``.
+
+    Raises
+    ------
+    ValueError
+        If power or memory sensors of the group have different time steps.
     """
     from perun.data_model.data import NodeType
 
-    sources = _init_raw_metric_sources()
+    sources, summed_metrics = _init_raw_metric_sources()
     if metric_type not in sources:
         return None
 
     unit, device_types = sources[metric_type]
 
     series: list[np.ndarray] = []
+    times: list[np.ndarray] = []
     result_md: MetricMetaData | None = None
 
     def _collect(n: Any) -> None:
@@ -295,6 +361,10 @@ def raw_metric_stats(
                     )
             if values.size > 0:
                 series.append(values)
+                times.append(
+                    rd.timesteps.astype("float64")
+                    * (rd.t_md.mag.value / Magnitude.ONE.value)
+                )
         else:
             for child in n.nodes.values():
                 _collect(child)
@@ -304,7 +374,14 @@ def raw_metric_stats(
     if not series or result_md is None:
         return None
 
-    all_values = np.concatenate(series)
+    if metric_type in summed_metrics:
+        # Power and memory of a group are the sum over its sensors (the
+        # aggregated metric on the node uses AggregateType.SUM), so min/mean/max
+        # must come from the summed time-series, not from the samples of the
+        # individual sensors.
+        all_values = _sum_series(times, series)
+    else:
+        all_values = np.concatenate(series)
     return (
         all_values.min(),
         all_values.mean(),
