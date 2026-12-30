@@ -150,6 +150,32 @@ def test_process_energy_data_counter_overflow():
     assert power == pytest.approx(150.0, rel=1e-5)
 
 
+def test_process_energy_data_long_run_at_millisecond_sampling():
+    # 100 W sampled every 1 ms, starting a day into the run: float32 timesteps
+    # would round the intervals to 0 or ~8 ms there.
+    n = 1000
+    t_ns = 24 * 3600 * 10**9 + np.arange(n, dtype=np.int64) * 1_000_000
+    raw_data = _rapl_counter_raw_data([0.0], [0.0])
+    raw_data.timesteps = t_ns / 1e9
+    raw_data.values = (
+        np.uint64(10_000_000_000) + np.arange(n, dtype=np.uint64) * 100_000
+    )
+
+    energy, power = process_energy_data(raw_data)
+
+    assert np.all(np.isfinite(raw_data.values))
+    np.testing.assert_allclose(raw_data.values, 100.0, rtol=1e-6)
+    assert energy == pytest.approx(0.1 * (n - 1), rel=1e-6)
+    assert power == pytest.approx(100.0, rel=1e-6)
+
+
+def test_process_energy_data_duplicate_timestamps_give_finite_power():
+    raw_data = _rapl_counter_raw_data([0, 1, 1, 2], [0, 100, 100, 200])
+    energy, _ = process_energy_data(raw_data)
+    assert np.all(np.isfinite(raw_data.values))
+    assert energy == pytest.approx(200.0, rel=1e-5)
+
+
 def test_process_sensor_data_counter_energy_matches_counter_delta():
     sensor = DataNode(
         id="CPU_0",
@@ -547,3 +573,53 @@ def test_region_data_ranks_on_one_host_share_the_first_rank_start_time():
     raw = run.regions["train_step"].raw_data
     np.testing.assert_allclose(raw[0], [1.0, 2.0])
     np.testing.assert_allclose(raw[1], [3.0, 4.0])
+
+
+def test_region_data_keeps_millisecond_precision_a_day_into_the_run():
+    start = 10**15
+    day = 24 * 3600 * _NS
+    regions = [_local_regions("host-a", start, [start + day, start + day + 1_000_000])]
+    run = DataNode(id="0", type=NodeType.RUN)
+    run.add_region_data(regions, start)
+
+    events = run.regions["train_step"].raw_data[0]
+    assert events.dtype == np.float64
+    assert events[1] - events[0] == pytest.approx(1e-3, abs=1e-9)
+
+
+def test_region_data_reports_gpu_memory():
+    t = np.arange(0, 7, 0.5, dtype=np.float32)
+    mem_md = MetricMetaData(
+        Unit.BYTE,
+        Magnitude.ONE,
+        np.dtype("uint64"),
+        np.uint64(0),
+        np.uint64(np.iinfo("uint64").max),
+        np.uint64(0),
+    )
+    mem = np.full(t.shape, 8 * 2**30, dtype=np.uint64)
+    sensor = DataNode(
+        id="GPU_MEM_0",
+        type=NodeType.SENSOR,
+        device_type=DeviceType.GPU,
+        raw_data=RawData(t, mem, _watt_md(Unit.SECOND), mem_md),
+    )
+    group = DataNode(
+        id="gpu",
+        type=NodeType.DEVICE_GROUP,
+        device_type=DeviceType.GPU,
+        nodes={"GPU_MEM_0": sensor},
+    )
+    host = DataNode(
+        id="host-a",
+        type=NodeType.NODE,
+        metadata={"mpi_ranks": [0]},
+        nodes={"gpu": group},
+    )
+    run = DataNode(id="0", type=NodeType.RUN, nodes={"host-a": host})
+    run.add_region_data([_local_regions("host-a", 0, [2 * _NS, 4 * _NS])], 0)
+
+    process_data_node(run, _post_processing_config())
+
+    gpu_mem = run.regions["train_step"].metrics[MetricType.GPU_MEM]
+    assert gpu_mem.mean == pytest.approx(8 * 2**30)

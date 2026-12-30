@@ -381,14 +381,14 @@ class PerunMonitor:
             metrics = {
                 MetricType.RUNTIME: Metric(
                     type=MetricType.RUNTIME,
-                    value=np.float32((endtime_ns - starttime_ns) / 1e9),
+                    value=np.float64((endtime_ns - starttime_ns) / 1e9),
                     metric_md=MetricMetaData(
                         Unit.SECOND,
                         Magnitude.ONE,
-                        np.dtype("float32"),
-                        np.float32(0),
-                        np.finfo("float32").max,
-                        np.float32(-1),
+                        np.dtype("float64"),
+                        np.float64(0),
+                        np.finfo("float64").max,
+                        np.float64(-1),
                     ),
                     agg=AggregateType.MAX,
                 )
@@ -495,14 +495,14 @@ class PerunMonitor:
                 log.warning(f"Rank {self._comm.get_rank()}: No rank reported any data.")
                 metrics[MetricType.RUNTIME] = Metric(
                     type=MetricType.RUNTIME,
-                    value=np.float32((endtime_ns - starttime_ns) / 1e9),
+                    value=np.float64((endtime_ns - starttime_ns) / 1e9),
                     metric_md=MetricMetaData(
                         Unit.SECOND,
                         Magnitude.ONE,
-                        np.dtype("float32"),
-                        np.float32(0),
-                        np.finfo("float32").max,
-                        np.float32(-1),
+                        np.dtype("float64"),
+                        np.float64(0),
+                        np.finfo("float64").max,
+                        np.float64(-1),
                     ),
                     agg=AggregateType.MAX,
                 )

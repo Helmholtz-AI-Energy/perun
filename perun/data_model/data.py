@@ -377,7 +377,7 @@ class Region:
         region_obj.id = region_dictionary["id"]
         # JSON object keys are strings, and the event arrays come back as lists.
         region_obj.raw_data = {
-            int(rank): np.asarray(events, dtype="float32")
+            int(rank): np.asarray(events, dtype="float64")
             for rank, events in region_dictionary["raw_data"].items()
         }
         # Files written before ``processed`` was serialized only carry metrics
@@ -482,11 +482,8 @@ class DataNode:
                         r.id = region_name
                         self.regions[region_name] = r
 
-                    t_s = np.array(data, dtype=np.int64)
-                    t_s -= reference
-                    t_s = t_s.astype("float32")
-                    t_s *= 1e-9
-                    self.regions[region_name].raw_data[rank] = t_s
+                    t_ns = np.array(data, dtype=np.int64)
+                    self.regions[region_name].raw_data[rank] = (t_ns - reference) / 1e9
 
     def to_dict(self, include_raw_data: bool = True) -> dict[str, Any]:
         """Transform object to dictionary.
