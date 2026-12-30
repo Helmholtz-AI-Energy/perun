@@ -183,6 +183,10 @@ def create_node(
     """
     sensor_nodes: dict[DeviceType, list[DataNode]] = {}
 
+    # The series is made relative to its first sample, while regions are
+    # relative to the run's starttime_ns. The two time bases are expected to
+    # agree: sampling starts as soon as start_event is set, so the offset
+    # between them is only scheduler latency.
     # Subtract in int64 first: perf_counter_ns values do not fit a float exactly.
     t_ns = np.array(timesteps, dtype=np.int64)
     t_s = (t_ns - t_ns[0]) / 1e9
@@ -334,7 +338,11 @@ def perun_subprocess(
         elif close_event.is_set():
             monitoring = False
         else:
-            time.sleep(sampling_period / 2)
+            # Block on the start event instead of sleeping: the application
+            # starts as soon as start_event is set, so a plain sleep here
+            # would delay the first sample by up to half a sampling period
+            # and drop that energy from the run.
+            start_event.wait(sampling_period / 2)
 
     log.info("Close event recived.")
 
