@@ -57,10 +57,10 @@ def prep_sensors(
     t_metadata = MetricMetaData(
         Unit.SECOND,
         Magnitude.ONE,
-        np.dtype("float32"),
-        np.float32(0),
-        np.finfo("float32").max,
-        np.float32(-1),
+        np.dtype("float64"),
+        np.float64(0),
+        np.finfo("float64").max,
+        np.float64(-1),
     )
 
     return t_metadata, l_sensors
@@ -187,10 +187,9 @@ def create_node(
     # relative to the run's starttime_ns. The two time bases are expected to
     # agree: sampling starts as soon as start_event is set, so the offset
     # between them is only scheduler latency.
-    t_s = np.array(timesteps)
-    t_s -= t_s[0]
-    t_s = t_s.astype("float32")
-    t_s *= 1e-9
+    # Subtract in int64 first: perf_counter_ns values do not fit a float exactly.
+    t_ns = np.array(timesteps, dtype=np.int64)
+    t_s = (t_ns - t_ns[0]) / 1e9
 
     for sensor, values in zip(l_sensors, raw_values):
         if sensor.type not in sensor_nodes:

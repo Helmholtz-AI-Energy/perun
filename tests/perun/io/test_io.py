@@ -178,3 +178,43 @@ def test_json_import_reads_files_written_by_older_versions():
     assert imported.metrics[MetricType.ENERGY].sum == pytest.approx(
         app.metrics[MetricType.ENERGY].sum
     )
+
+
+def test_json_import_reads_float32_timesteps_written_by_older_versions(tmp_path):
+    import json
+
+    import numpy as np
+
+    from perun.data_model.data import MetricType
+    from perun.io.io import export_to, import_from
+    from perun.io.json import export_json, import_json
+    from perun.io.text_report import text_report
+
+    app = _app_with_regions()
+
+    def downcast_timesteps(node_dict):
+        # Older versions stored sensor timesteps as float32.
+        for child in node_dict["nodes"].values():
+            downcast_timesteps(child)
+        if node_dict.get("raw_data"):
+            node_dict["raw_data"]["t_md"].update(
+                dtype="float32", max=float(np.finfo("float32").max)
+            )
+
+    old_style = json.loads(export_json(app))
+    downcast_timesteps(old_style)
+    imported = import_json(json.dumps(old_style))
+
+    mr_id = next(iter(app.nodes))
+    sensor = imported.nodes[mr_id].nodes["0"].nodes["host-a"].nodes["cpu"]
+    raw_data = sensor.nodes["CPU_0_package-0"].raw_data
+    assert raw_data.timesteps.dtype == np.float32
+    assert "train_step" in text_report(imported, mr_id)
+
+    export_to(tmp_path, imported, IOFormat.HDF5)
+    reimported = import_from(tmp_path / "app.hdf5", IOFormat.HDF5)
+    sensor = reimported.nodes[mr_id].nodes["0"].nodes["host-a"].nodes["cpu"]
+    assert sensor.nodes["CPU_0_package-0"].raw_data.timesteps.dtype == np.float32
+    assert reimported.metrics[MetricType.ENERGY].sum == pytest.approx(
+        app.metrics[MetricType.ENERGY].sum
+    )

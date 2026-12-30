@@ -2,6 +2,7 @@
 
 import logging
 from collections.abc import Callable
+from typing import Generic, TypeVar
 
 import numpy as np
 import psutil
@@ -11,6 +12,47 @@ from perun.data_model.measurement_type import Magnitude, MetricMetaData, Number,
 from perun.data_model.sensor import DeviceType, Sensor
 
 log = logging.getLogger(__name__)
+
+T = TypeVar("T")
+
+
+class _Snapshot(Generic[T]):
+    """Result of one psutil call, shared by all sensors of a metric family.
+
+    The sampling loop reads every sensor once per sample, so a sensor reading the
+    snapshot a second time marks the start of the next sample and triggers a new
+    fetch. This calls psutil once per sample, whichever sensors are read and in
+    whatever order.
+
+    Parameters
+    ----------
+    fetch : Callable[[], T]
+        Psutil call returning the values of the whole family.
+    """
+
+    def __init__(self, fetch: Callable[[], T]) -> None:
+        self._fetch = fetch
+        self._value: T
+        self._readers: set[str] = set()
+
+    def read(self, sensor_id: str) -> T:
+        """Return the snapshot of the current sample.
+
+        Parameters
+        ----------
+        sensor_id : str
+            Id of the reading sensor.
+
+        Returns
+        -------
+        T
+            Values of the whole family.
+        """
+        if not self._readers or sensor_id in self._readers:
+            self._value = self._fetch()
+            self._readers.clear()
+        self._readers.add(sensor_id)
+        return self._value
 
 
 class PSUTILBackend(Backend):
@@ -24,6 +66,16 @@ class PSUTILBackend(Backend):
         """Configure psutil backend."""
         psutil.disk_io_counters.cache_clear()  # ty: ignore[missing-attribute]
         psutil.net_io_counters.cache_clear()  # ty: ignore[missing-attribute]
+        # Lambdas look psutil up on every call, so tests can monkeypatch it.
+        self._memory = _Snapshot(lambda: psutil.virtual_memory())
+        self._cpu_percent = _Snapshot(lambda: psutil.cpu_percent(percpu=True))
+        self._cpu_freq = _Snapshot(lambda: psutil.cpu_freq(percpu=True))
+        self._disk_io = _Snapshot(
+            lambda: psutil.disk_io_counters(perdisk=True, nowrap=True)
+        )
+        self._net_io = _Snapshot(
+            lambda: psutil.net_io_counters(pernic=True, nowrap=True)
+        )
         self._metadata = {"source": f"psutil {psutil.__version__}"}
         self._sensors = self._find_sensors()
 
@@ -90,62 +142,26 @@ class PSUTILBackend(Backend):
     def _get_callback(self, device: str) -> Callable[[], Number]:
         """Return measuring function for each device."""
         if device == "RAM_USAGE":
-
-            def func() -> Number:
-                return np.uint64(psutil.virtual_memory().used)
-
-        elif device.startswith("CPU_USAGE_"):
-            cpu_id = int(device.split("_")[-1])
-
-            def func() -> Number:
-                return np.float32(psutil.cpu_percent(percpu=True)[cpu_id])
-
-        elif device.startswith("DISK_READ_BYTES_"):
-            disk_id = device.split("_")[-1]
-
-            def func() -> Number:
-                return np.uint64(
-                    psutil.disk_io_counters(perdisk=True, nowrap=True)[
-                        disk_id
-                    ].read_bytes
-                )  # type: ignore[union-attr]
-
-        elif device.startswith("DISK_WRITE_BYTES_"):
-            disk_id = device.split("_")[-1]
-
-            def func() -> Number:
-                return np.uint64(
-                    psutil.disk_io_counters(perdisk=True, nowrap=True)[
-                        disk_id
-                    ].write_bytes
-                )  # type: ignore[union-attr]
-
-        elif device.startswith("NET_WRITE_BYTES_"):
-            nid = device.split("_")[-1]
-
-            def func() -> Number:
-                return np.uint64(
-                    psutil.net_io_counters(pernic=True, nowrap=True)[nid].bytes_sent
-                )
-
-        elif device.startswith("NET_READ_BYTES_"):
-            nid = device.split("_")[-1]
-
-            def func() -> Number:
-                return np.uint64(
-                    psutil.net_io_counters(pernic=True, nowrap=True)[nid].bytes_recv
-                )
-
-        elif device.startswith("CPU_FREQ_"):
-            cpu_id = int(device.split("_")[-1])
-
-            def func() -> Number:
-                return np.float32(psutil.cpu_freq(percpu=True)[cpu_id].current)
-
-        else:
-            raise ValueError("Invalid device name")
-
-        return func
+            return lambda: np.uint64(self._memory.read(device).used)
+        if device.startswith("CPU_USAGE_"):
+            cpu = int(device.removeprefix("CPU_USAGE_"))
+            return lambda: np.float32(self._cpu_percent.read(device)[cpu])
+        if device.startswith("CPU_FREQ_"):
+            cpu = int(device.removeprefix("CPU_FREQ_"))
+            return lambda: np.float32(self._cpu_freq.read(device)[cpu].current)
+        if device.startswith("DISK_READ_BYTES_"):
+            disk = device.removeprefix("DISK_READ_BYTES_")
+            return lambda: np.uint64(self._disk_io.read(device)[disk].read_bytes)
+        if device.startswith("DISK_WRITE_BYTES_"):
+            disk = device.removeprefix("DISK_WRITE_BYTES_")
+            return lambda: np.uint64(self._disk_io.read(device)[disk].write_bytes)
+        if device.startswith("NET_WRITE_BYTES_"):
+            nic = device.removeprefix("NET_WRITE_BYTES_")
+            return lambda: np.uint64(self._net_io.read(device)[nic].bytes_sent)
+        if device.startswith("NET_READ_BYTES_"):
+            nic = device.removeprefix("NET_READ_BYTES_")
+            return lambda: np.uint64(self._net_io.read(device)[nic].bytes_recv)
+        raise ValueError(f"Invalid device name: {device}")
 
     def get_sensors(self, device_list: set[str]) -> list[Sensor]:
         """Return desired device objects.
@@ -161,6 +177,7 @@ class PSUTILBackend(Backend):
             Sensor objects for the wanted devices.
         """
         devices = []
+        freqs = []
         for device_name in device_list:
             if device_name == "RAM_USAGE":
                 mem = psutil.virtual_memory()
@@ -219,7 +236,8 @@ class PSUTILBackend(Backend):
                     )
                 )
             elif "CPU_FREQ" in device_name:
-                id = int(device_name.split("_")[-1])
+                freqs = freqs or psutil.cpu_freq(percpu=True)
+                freq = freqs[int(device_name.removeprefix("CPU_FREQ_"))]
                 devices.append(
                     Sensor(
                         device_name,
@@ -229,8 +247,8 @@ class PSUTILBackend(Backend):
                             Unit.HZ,
                             Magnitude.MEGA,
                             np.dtype("float32"),
-                            np.float32(psutil.cpu_freq(percpu=True)[id].min),
-                            np.float32(psutil.cpu_freq(percpu=True)[id].max),
+                            np.float32(freq.min),
+                            np.float32(freq.max),
                             np.float32(0),
                         ),
                         self._get_callback(device_name),
