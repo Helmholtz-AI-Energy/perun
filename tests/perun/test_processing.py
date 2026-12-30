@@ -16,6 +16,7 @@ from perun.data_model.data import (
 from perun.data_model.measurement_type import Magnitude, MetricMetaData, Unit
 from perun.data_model.sensor import DeviceType
 from perun.processing import (
+    _counter_total_and_rate,
     get_interpolated_values,
     process_data_node,
     process_energy_data,
@@ -56,6 +57,27 @@ def test_stats_fromdict_roundtrip_preserves_sum():
     assert float(restored.max) == pytest.approx(float(stats.max))
     # The bug conflated sum and min; make sure they are now distinct.
     assert float(restored.sum) != float(restored.min)
+
+
+@pytest.mark.parametrize(
+    "deltas, t_s, series, expected_total, expected_rate",
+    [
+        # Uneven intervals: total over elapsed time, not the mean of the series.
+        ([100.0, 500.0], [0.0, 1.0, 1.5], [100.0, 100.0, 1000.0], 600.0, 400.0),
+        # No time passed: the rate is the mean of the series.
+        ([10.0, 20.0], [3.0, 3.0, 3.0], [1.0, 2.0, 6.0], 30.0, 3.0),
+        # Small deltas next to a large one are lost if they are summed in float32.
+        ([2.0**24, 1.0, 1.0], [0.0, 1.0, 2.0, 4.0], [0.0] * 4, 2**24 + 2, 2**22 + 0.5),
+    ],
+)
+def test_counter_total_and_rate(deltas, t_s, series, expected_total, expected_rate):
+    total, rate = _counter_total_and_rate(
+        np.array(deltas), np.array(t_s), np.array(series, dtype=np.float32)
+    )
+    assert total == expected_total
+    assert rate == expected_rate
+    assert total.dtype == np.float32
+    assert rate.dtype == np.float32
 
 
 def test_process_energy_data():
