@@ -85,7 +85,7 @@ def process_energy_data(
     _type_
        Tuple with total energy in joules and avg power in watts.
     """
-    t_s = raw_data.timesteps.astype("float32")
+    t_s = raw_data.timesteps.astype("float64")
     t_s *= raw_data.t_md.mag.value / Magnitude.ONE.value
     mag_factor = raw_data.v_md.mag.value / Magnitude.ONE.value
 
@@ -99,8 +99,12 @@ def process_energy_data(
         counter_d_energy_j = d_counter.astype("float64") * mag_factor
         d_energy = d_counter.astype("float32")
 
+        dt = np.diff(t_s)
+        # Guard against division by zero for samples taken at the same instant.
+        dt[dt == 0] = np.finfo("float64").eps
+
         # Transform the energy series to a power series
-        power_w = d_energy / np.diff(t_s)
+        power_w = (d_energy / dt).astype("float32")
         power_w = np.insert(power_w, 0, power_w[0])
         power_w *= mag_factor
 
@@ -181,7 +185,7 @@ def process_io_data(
         Tuple with the total number of bytes transferred and the average
         bandwidth in bytes per second.
     """
-    t_s = raw_data.timesteps.astype("float32")
+    t_s = raw_data.timesteps.astype("float64")
     t_s *= raw_data.t_md.mag.value / Magnitude.ONE.value
     mag_factor = raw_data.v_md.mag.value / Magnitude.ONE.value
 
@@ -193,12 +197,12 @@ def process_io_data(
         dt = np.diff(t_s)
         # Guard against division by zero for samples taken at the (nearly) same
         # instant.
-        dt[dt == 0] = np.finfo("float32").eps
+        dt[dt == 0] = np.finfo("float64").eps
 
         # Transform the cumulative byte series into a bandwidth series. The
         # magnitude factor is applied to the resulting rate, exactly like the
         # energy -> power transformation.
-        bandwidth_bps = d_bytes / dt
+        bandwidth_bps = (d_bytes / dt).astype("float32")
         bandwidth_bps = np.insert(bandwidth_bps, 0, bandwidth_bps[0])
         bandwidth_bps *= mag_factor
 
@@ -603,7 +607,7 @@ def process_regions_with_sensor_data(
                                             == DeviceType.CPU
                                         ):
                                             _, values = get_interpolated_values(
-                                                raw_data.timesteps.astype("float32"),
+                                                raw_data.timesteps.astype("float64"),
                                                 raw_data.values,
                                                 events[i * 2].item(),
                                                 events[i * 2 + 1].item(),
@@ -622,7 +626,7 @@ def process_regions_with_sensor_data(
                                             == DeviceType.RAM
                                         ):
                                             _, values = get_interpolated_values(
-                                                raw_data.timesteps.astype("float32"),
+                                                raw_data.timesteps.astype("float64"),
                                                 raw_data.values,
                                                 events[i * 2].item(),
                                                 events[i * 2 + 1].item(),
@@ -641,7 +645,7 @@ def process_regions_with_sensor_data(
                                             == DeviceType.GPU
                                         ):
                                             _, values = get_interpolated_values(
-                                                raw_data.timesteps.astype("float32"),
+                                                raw_data.timesteps.astype("float64"),
                                                 raw_data.values,
                                                 events[i * 2].item(),
                                                 events[i * 2 + 1].item(),
@@ -802,10 +806,10 @@ def add_run_and_runtime_info_to_region(region: Region) -> None:
         MetricMetaData(
             Unit.SECOND,
             Magnitude.ONE,
-            np.dtype("float32"),
-            np.float32(0),
-            np.finfo("float32").max,
-            np.float32(-1),
+            np.dtype("float64"),
+            np.float64(0),
+            np.finfo("float64").max,
+            np.float64(-1),
         ),
         runtime_array.sum(),
         runtime_array.mean(),
