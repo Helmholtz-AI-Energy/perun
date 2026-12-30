@@ -58,6 +58,35 @@ def _counter_energy_deltas(values: npt.NDArray, v_md: MetricMetaData) -> npt.NDA
     return d_energy
 
 
+def _counter_total_and_rate(
+    deltas: npt.NDArray, t_s: npt.NDArray, fallback_series: npt.NDArray
+) -> tuple[np.float32, np.float32]:
+    """Return the total and the average rate of a cumulative counter.
+
+    The counter already holds the exact total. Re-integrating the series derived
+    from it would mis-weight the first and last intervals.
+
+    Parameters
+    ----------
+    deltas : npt.NDArray
+        Counter differences between consecutive samples, in the base unit.
+    t_s : npt.NDArray
+        Sample times in seconds.
+    fallback_series : npt.NDArray
+        Rate series derived from the counter. Its mean is the average rate if no
+        time passed between the first and last sample.
+
+    Returns
+    -------
+    tuple[np.float32, np.float32]
+        Sum of the deltas and that sum divided by the elapsed time.
+    """
+    total = deltas.sum(dtype="float64")
+    duration_s = float(t_s[-1] - t_s[0])
+    rate = total / duration_s if duration_s > 0 else np.mean(fallback_series)
+    return np.float32(total), np.float32(rate)
+
+
 def process_energy_data(
     raw_data: RawData,
     start: Number | None = None,
@@ -132,12 +161,7 @@ def process_energy_data(
     if start and end:
         t_s, power_w = get_interpolated_values(t_s, power_w, start, end)
     elif counter_d_energy_j is not None and len(t_s) > 1:
-        # The counter already holds the exact energy consumed: re-integrating the
-        # derived power series would mis-weight the first and last intervals.
-        energy_j = counter_d_energy_j.sum()
-        duration_s = float(t_s[-1] - t_s[0])
-        avg_power_w = energy_j / duration_s if duration_s > 0 else np.mean(power_w)
-        return np.float32(energy_j), np.float32(avg_power_w)
+        return _counter_total_and_rate(counter_d_energy_j, t_s, power_w)
 
     avg_power_w = np.mean(power_w)
     if np.__version__[0] == "1":
@@ -167,6 +191,10 @@ def process_io_data(
     ``raw_data.alt_v_md`` and ``raw_data.values`` / ``raw_data.v_md`` are
     replaced with the bandwidth series (unit ``BYTES_PER_SECOND``).
 
+    For byte counters, the total over the whole series is the counter difference
+    between the first and last sample, and the average bandwidth is that total
+    divided by the elapsed time.
+
     Using the start and end parameters the results can be limited to certain
     areas of the application run.
 
@@ -189,10 +217,15 @@ def process_io_data(
     t_s *= raw_data.t_md.mag.value / Magnitude.ONE.value
     mag_factor = raw_data.v_md.mag.value / Magnitude.ONE.value
 
+    # Bytes transferred between consecutive samples, if the sensor is a byte counter.
+    counter_d_bytes: npt.NDArray | None = None
+
     if raw_data.v_md.unit == Unit.BYTE:
         # Cumulative byte counter -> bytes transferred between samples.
         bytes_v = raw_data.values
-        d_bytes = np.diff(bytes_v).astype("float32")
+        d_counter = np.diff(bytes_v)
+        counter_d_bytes = d_counter.astype("float64") * mag_factor
+        d_bytes = d_counter.astype("float32")
 
         dt = np.diff(t_s)
         # Guard against division by zero for samples taken at the (nearly) same
@@ -230,6 +263,8 @@ def process_io_data(
         )
     if start and end:
         t_s, bandwidth_bps = get_interpolated_values(t_s, bandwidth_bps, start, end)
+    elif counter_d_bytes is not None and len(t_s) > 1:
+        return _counter_total_and_rate(counter_d_bytes, t_s, bandwidth_bps)
 
     avg_bandwidth_bps = np.mean(bandwidth_bps)
     if np.__version__[0] == "1":
