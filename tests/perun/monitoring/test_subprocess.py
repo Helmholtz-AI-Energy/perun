@@ -1,7 +1,16 @@
 """Tests for the perun monitoring subprocess helpers."""
 
 import logging
+import queue
+import threading
+import time
 
+import numpy as np
+
+from perun.configuration import config
+from perun.data_model.measurement_type import Magnitude, MetricMetaData, Unit
+from perun.data_model.sensor import DeviceType, Sensor
+from perun.monitoring import subprocess as sp
 from perun.monitoring.subprocess import _warn_on_slow_read
 
 
@@ -41,17 +50,6 @@ def test_subprocess_starts_sampling_when_start_event_is_set(monkeypatch):
     # The monitored application starts right after start_event is set, so the
     # first sample must be taken right away, not after the idle poll interval.
     # Otherwise the beginning of every run is missing from the sensor data.
-    import queue
-    import threading
-    import time
-
-    import numpy as np
-
-    from perun.configuration import config
-    from perun.data_model.measurement_type import Magnitude, MetricMetaData, Unit
-    from perun.data_model.sensor import DeviceType, Sensor
-    from perun.monitoring import subprocess as sp
-
     sensor = Sensor(
         "RAM_USAGE",
         DeviceType.RAM,

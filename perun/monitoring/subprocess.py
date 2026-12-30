@@ -183,6 +183,10 @@ def create_node(
     """
     sensor_nodes: dict[DeviceType, list[DataNode]] = {}
 
+    # The series is made relative to its first sample, while regions are
+    # relative to the run's starttime_ns. The two time bases are expected to
+    # agree: sampling starts as soon as start_event is set, so the offset
+    # between them is only scheduler latency.
     t_s = np.array(timesteps)
     t_s -= t_s[0]
     t_s = t_s.astype("float32")
