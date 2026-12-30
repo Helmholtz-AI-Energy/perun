@@ -6,6 +6,7 @@ import pytest
 
 from perun.data_model.data import (
     DataNode,
+    LocalRegions,
     Metric,
     MetricType,
     NodeType,
@@ -81,6 +82,87 @@ def test_process_energy_data():
     energy, power = process_energy_data(raw_data)
     assert energy == pytest.approx(40.0)
     assert power == pytest.approx(10.0)
+
+
+def _rapl_counter_raw_data(t: list[float], joules: list[float]) -> RawData:
+    """RAPL-like energy_uj counter (uint64, micro joules) for the given cumulative energy."""
+    max_energy = np.uint64(262143328850)
+    counter = np.array(
+        [np.uint64(10_000_000_000 + round(j * 1e6)) for j in joules], dtype=np.uint64
+    )
+    return RawData(
+        timesteps=np.array(t, dtype=np.float32),
+        values=counter,
+        t_md=MetricMetaData(
+            Unit.SECOND,
+            Magnitude.ONE,
+            np.dtype("float32"),
+            np.float32(0),
+            np.finfo("float32").max,
+            np.float32(-1),
+        ),
+        v_md=MetricMetaData(
+            Unit.JOULE,
+            Magnitude.MICRO,
+            np.dtype("uint64"),
+            np.uint64(0),
+            max_energy,
+            max_energy,
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    "t, joules",
+    [
+        # Power ramps up from 50 W to 300 W, the run ends 50 ms after the last sample.
+        ([0, 1, 2, 2.05], [0, 50, 350, 365]),
+        # Steady 300 W, then idle at 60 W for the last two seconds.
+        ([0, 1, 2, 3, 4, 5, 6], [0, 300, 600, 900, 1200, 1260, 1320]),
+        # Alternating 100 W / 300 W phases.
+        (list(range(11)), np.cumsum([0] + [100, 300] * 5).tolist()),
+    ],
+)
+def test_process_energy_data_counter_energy_matches_counter_delta(t, joules):
+    raw_data = _rapl_counter_raw_data(t, joules)
+    energy, power = process_energy_data(raw_data)
+    expected = joules[-1] - joules[0]
+    assert energy == pytest.approx(expected, rel=1e-5)
+    assert power == pytest.approx(expected / (t[-1] - t[0]), rel=1e-5)
+    assert energy.dtype == np.float32
+    assert power.dtype == np.float32
+
+
+def test_process_energy_data_counter_overflow():
+    raw_data = _rapl_counter_raw_data([0, 1, 2], [0, 100, 300])
+    max_energy = raw_data.v_md.max
+    # Counter wraps around between the second and third sample.
+    raw_data.values = np.array(
+        [
+            max_energy - np.uint64(150_000_000),
+            max_energy - np.uint64(50_000_000),
+            np.uint64(150_000_000),
+        ],
+        dtype=np.uint64,
+    )
+    energy, power = process_energy_data(raw_data)
+    assert energy == pytest.approx(300.0, rel=1e-5)
+    assert power == pytest.approx(150.0, rel=1e-5)
+
+
+def test_process_sensor_data_counter_energy_matches_counter_delta():
+    sensor = DataNode(
+        id="CPU_0",
+        type=NodeType.SENSOR,
+        raw_data=_rapl_counter_raw_data([0, 1, 2, 2.05], [0, 50, 350, 365]),
+        device_type=DeviceType.CPU,
+    )
+    process_sensor_data(sensor)
+    assert sensor.metrics[MetricType.ENERGY].value == pytest.approx(365.0, rel=1e-5)
+    assert sensor.metrics[MetricType.CPU_ENERGY].value == pytest.approx(365.0, rel=1e-5)
+    assert sensor.metrics[MetricType.POWER].value == pytest.approx(
+        365.0 / 2.05, rel=1e-5
+    )
 
 
 def test_process_energy_data_rejects_unsupported_unit():
@@ -365,3 +447,103 @@ def test_get_interpolated_values():
     new_t, new_x = get_interpolated_values(t, x, start, end)
     assert np.array_equal(new_t, np.array([1, 1, 2, 3, 3.5], dtype=np.float32))
     assert np.array_equal(new_x, np.array([10, 10, 20, 30, 35], dtype=np.float32))
+
+
+_NS = 1_000_000_000
+
+
+def _watt_md(unit: Unit) -> MetricMetaData:
+    return MetricMetaData(
+        unit,
+        Magnitude.ONE,
+        np.dtype("float32"),
+        np.float32(0),
+        np.finfo("float32").max,
+        np.float32(-1),
+    )
+
+
+def _host_with_power_burst(host_id: str, ranks: list[int]) -> DataNode:
+    # Sensor clock starts at 0 on every host; 400 W while the region runs (2s-4s), 100 W otherwise.
+    t = np.arange(0, 7, 0.5, dtype=np.float32)
+    p = np.where((t >= 2) & (t <= 4), 400.0, 100.0).astype(np.float32)
+    sensor = DataNode(
+        id="CPU_0",
+        type=NodeType.SENSOR,
+        device_type=DeviceType.CPU,
+        raw_data=RawData(t, p, _watt_md(Unit.SECOND), _watt_md(Unit.WATT)),
+    )
+    group = DataNode(
+        id="cpu",
+        type=NodeType.DEVICE_GROUP,
+        device_type=DeviceType.CPU,
+        nodes={"CPU_0": sensor},
+    )
+    return DataNode(
+        id=host_id,
+        type=NodeType.NODE,
+        metadata={"mpi_ranks": ranks},
+        nodes={"cpu": group},
+    )
+
+
+def _local_regions(hostname: str, start_ns: int, events_ns: list[int]) -> LocalRegions:
+    regions = LocalRegions()
+    regions.hostname = hostname
+    regions.start_time_ns = start_ns
+    regions._regions["train_step"] = events_ns
+    return regions
+
+
+def test_region_data_uses_the_clock_of_each_host():
+    # perf_counter_ns counts from boot, so two hosts have unrelated clocks. Here host-b
+    # has been up ~23 days longer than host-a. Both ranks run the region from 2s to
+    # ~4.12s after their own start.
+    start_a, start_b = 1_000 * _NS, 2_000_000 * _NS
+    offsets = [2 * _NS, 4 * _NS + 123_456_789]
+    regions = [
+        _local_regions("host-a", start_a, [start_a + o for o in offsets]),
+        _local_regions("host-b", start_b, [start_b + o for o in offsets]),
+    ]
+
+    run = DataNode(
+        id="0",
+        type=NodeType.RUN,
+        nodes={
+            "host-a": _host_with_power_burst("host-a", [0]),
+            "host-b": _host_with_power_burst("host-b", [1]),
+        },
+    )
+    run.add_region_data(regions, start_a)
+
+    raw = run.regions["train_step"].raw_data
+    np.testing.assert_allclose(raw[0], [2.0, 4.1234568], rtol=1e-6)
+    np.testing.assert_allclose(raw[1], raw[0])
+
+    process_data_node(run, _post_processing_config())
+    region = run.regions["train_step"]
+    runtime = region.metrics[MetricType.RUNTIME]
+    assert runtime.min == pytest.approx(2.1234568, rel=1e-6)
+    assert runtime.max == pytest.approx(2.1234568, rel=1e-6)
+    power = region.metrics[MetricType.POWER]
+    # Both ranks see the same power burst, so the per-call power must match.
+    assert power.min == pytest.approx(power.max)
+    assert power.min > 300
+
+
+def test_region_data_ranks_on_one_host_share_the_first_rank_start_time():
+    # Ranks on the same host share a clock; all of them use the start time of the
+    # lowest rank on the host (the one driving the sampling subprocess).
+    start = 5_000 * _NS
+    regions = [
+        _local_regions("host-a", start, [start + 1 * _NS, start + 2 * _NS]),
+        _local_regions(
+            "host-a", start + 50_000_000, [start + 3 * _NS, start + 4 * _NS]
+        ),
+    ]
+    run = DataNode(id="0", type=NodeType.RUN)
+    run.add_region_data(regions, start)
+
+    raw = run.regions["train_step"].raw_data
+    np.testing.assert_allclose(raw[0], [1.0, 2.0])
+    np.testing.assert_allclose(raw[1], [3.0, 4.0])

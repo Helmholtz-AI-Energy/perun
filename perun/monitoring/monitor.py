@@ -277,6 +277,7 @@ class PerunMonitor:
         self.status = MonitorStatus.RUNNING
         self.start_event.set()
         starttime_ns = time.perf_counter_ns()
+        self.local_regions.start_time_ns = starttime_ns
         try:
             log.info(f"Rank {self._comm.get_rank()}: Running app {self._app}")
             app_result = self._app.run()
@@ -374,7 +375,7 @@ class PerunMonitor:
             timesteps, t_metadata, raw_values, l_sensors, self._config
         )
         process_data_node(host_node, self._config)
-        global_regions = [LocalRegions()]
+        global_regions = [LocalRegions(starttime_ns)]
 
         if len(l_sensors) == 0:
             metrics = {

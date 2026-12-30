@@ -26,6 +26,38 @@ from perun.data_model.sensor import DeviceType
 log = logging.getLogger(__name__)
 
 
+def _counter_energy_deltas(values: npt.NDArray, v_md: MetricMetaData) -> npt.NDArray:
+    """Return the energy consumed between consecutive samples of an energy counter.
+
+    Counter overflows are corrected using the maximum value of the counter.
+
+    Parameters
+    ----------
+    values : npt.NDArray
+        Raw energy counter readings.
+    v_md : MetricMetaData
+        Metadata of the counter readings.
+
+    Returns
+    -------
+    npt.NDArray
+        Energy deltas between samples, in the counter's own unit and magnitude.
+    """
+    max_value = v_md.max
+    dtype = v_md.dtype.name  # type: ignore
+
+    d_energy = np.diff(values)
+
+    if "uint" in dtype:
+        idx = d_energy >= max_value
+        max_dtype = np.iinfo(dtype).max
+        d_energy[idx] = max_value + d_energy[idx] - max_dtype
+    else:
+        idx = d_energy <= 0
+        d_energy[idx] = d_energy[idx] + max_value
+    return d_energy
+
+
 def process_energy_data(
     raw_data: RawData,
     start: Number | None = None,
@@ -34,6 +66,10 @@ def process_energy_data(
     """Calculate total energy and average power from an energy or power time series.
 
     Using the start and end parameters the results can be limited to certain areas of the application run.
+
+    For cumulative energy counters (unit JOULE, e.g. RAPL), the total energy over the whole series is the
+    counter difference between the first and last sample, and the average power is that energy divided by the
+    elapsed time. The counter is also turned into a power series, which replaces ``raw_data.values``.
 
     Parameters
     ----------
@@ -53,23 +89,15 @@ def process_energy_data(
     t_s *= raw_data.t_md.mag.value / Magnitude.ONE.value
     mag_factor = raw_data.v_md.mag.value / Magnitude.ONE.value
 
+    # Energy (J) consumed between consecutive samples, if the sensor is an energy counter.
+    counter_d_energy_j: npt.NDArray | None = None
+
     if raw_data.v_md.unit == Unit.JOULE:
         # If getting energy, transform to power
         e_j = raw_data.values
-        max_value = raw_data.v_md.max
-        dtype = raw_data.v_md.dtype.name  # type: ignore
-
-        d_energy = np.diff(e_j)
-
-        if "uint" in dtype:
-            idx = d_energy >= max_value
-            max_dtype = np.iinfo(dtype).max
-            d_energy[idx] = max_value + d_energy[idx] - max_dtype
-        else:
-            idx = d_energy <= 0
-            d_energy[idx] = d_energy[idx] + max_value
-
-        d_energy = d_energy.astype("float32")
+        d_counter = _counter_energy_deltas(e_j, raw_data.v_md)
+        counter_d_energy_j = d_counter.astype("float64") * mag_factor
+        d_energy = d_counter.astype("float32")
 
         # Transform the energy series to a power series
         power_w = d_energy / np.diff(t_s)
@@ -99,6 +127,13 @@ def process_energy_data(
 
     if start and end:
         t_s, power_w = get_interpolated_values(t_s, power_w, start, end)
+    elif counter_d_energy_j is not None and len(t_s) > 1:
+        # The counter already holds the exact energy consumed: re-integrating the
+        # derived power series would mis-weight the first and last intervals.
+        energy_j = counter_d_energy_j.sum()
+        duration_s = float(t_s[-1] - t_s[0])
+        avg_power_w = energy_j / duration_s if duration_s > 0 else np.mean(power_w)
+        return np.float32(energy_j), np.float32(avg_power_w)
 
     avg_power_w = np.mean(power_w)
     if np.__version__[0] == "1":
